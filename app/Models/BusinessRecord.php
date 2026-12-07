@@ -2,16 +2,21 @@
 
 namespace App\Models;
 
+use Database\Factories\BusinessRecordFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/** @property-read BusinessRecord|null $item
+ *  @property-read BusinessRecord|null $party
+ */
 class BusinessRecord extends Model
 {
-    /** @use HasFactory<\Database\Factories\BusinessRecordFactory> */
+    /** @use HasFactory<BusinessRecordFactory> */
     use HasFactory;
+
     use SoftDeletes;
 
     protected $guarded = [];
@@ -22,7 +27,7 @@ class BusinessRecord extends Model
     }
 
     /** @param Builder<BusinessRecord> $query
-     *  @return Builder<BusinessRecord>
+     * @return Builder<BusinessRecord>
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {

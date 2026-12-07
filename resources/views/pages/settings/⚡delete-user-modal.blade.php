@@ -19,7 +19,10 @@ new class extends Component {
             'password' => $this->currentPasswordRules(),
         ]);
 
-        tap(Auth::user(), $logout(...))->delete();
+        $user = Auth::user();
+        $user->ensureCanBeDeleted();
+        $logout();
+        $user->delete();
 
         $this->redirect('/', navigate: true);
     }
@@ -42,9 +45,7 @@ new class extends Component {
                 <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
             </flux:modal.close>
 
-            <flux:button variant="danger" type="submit" data-test="confirm-delete-user-button">
-                {{ __('Delete account') }}
-            </flux:button>
+            <x-action-icon action="delete" label="Confirm account deletion" type="submit" data-test="confirm-delete-user-button" />
         </div>
     </form>
 </flux:modal>

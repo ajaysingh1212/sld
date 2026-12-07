@@ -13,6 +13,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/', [AccessController::class, 'index'])->name('index');
         Route::get('/create', [AccessController::class, 'create'])->name('create');
         Route::post('/', [AccessController::class, 'store'])->name('store');
+        Route::get('/{entry}', [AccessController::class, 'show'])->whereNumber('entry')->name('show');
         Route::get('/{entry}/edit', [AccessController::class, 'edit'])->whereNumber('entry')->name('edit');
         Route::put('/{entry}', [AccessController::class, 'update'])->whereNumber('entry')->name('update');
         Route::delete('/{entry}', [AccessController::class, 'destroy'])->whereNumber('entry')->name('destroy');

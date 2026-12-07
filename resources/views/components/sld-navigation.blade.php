@@ -1,7 +1,7 @@
 @php
     $icons = ['User management' => 'users', 'Parties' => 'users', 'Items' => 'box', 'Purchase' => 'cart', 'Sales' => 'chart', 'Inventory' => 'box', 'Banking & costing' => 'bank', 'GST reports' => 'file', 'Party reports' => 'users', 'Transaction reports' => 'chart'];
 @endphp
-<a href="{{ route('dashboard') }}" class="nav-dashboard {{ request()->routeIs('dashboard') ? 'selected' : '' }}"><x-sld-icon name="grid" /><span>Overview</span><span class="nav-shortcut">⌘ 1</span></a>
+<a href="{{ route('dashboard') }}" class="nav-dashboard {{ request()->routeIs('dashboard') ? 'selected' : '' }}"><x-sld-icon name="grid" /><span>Overview</span><span class="nav-shortcut">HOME</span></a>
 <p class="nav-caption">WORKSPACE</p>
 @foreach(\App\ModuleCatalog::menus() as $section => $children)
     @php

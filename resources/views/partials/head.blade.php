@@ -13,3 +13,17 @@
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance
+
+@php
+    $panelSettings = auth()->user()?->panelPreferences() ?? \App\PanelPreferences::defaults();
+    $panelFontStack = \App\PanelPreferences::FONTS[$panelSettings['font_family']]['stack'];
+@endphp
+<style id="panel-typography">
+    :root {
+        --panel-font-size: {{ $panelSettings['font_size'] }}px;
+        --panel-font-family: {!! $panelFontStack !!};
+        --font-sans: var(--panel-font-family);
+        font-size: var(--panel-font-size);
+    }
+    .sld-app { font-family: var(--panel-font-family); }
+</style>

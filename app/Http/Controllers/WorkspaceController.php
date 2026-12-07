@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DataTable;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
 use App\Models\UserGroup;
@@ -9,6 +10,7 @@ use App\ModuleCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -48,14 +50,17 @@ class WorkspaceController extends Controller
         abort_if(ModuleCatalog::isAccess($module), 404);
         $user = $request->user();
         abort_unless($user->canAccessModule($module), 403);
-        if (! $user->hasModulePermission($module, 'view')) {
-            if ($user->hasModulePermission($module, 'create') && ! ModuleCatalog::isReport($module)) {
+        $canView = $user->hasModulePermission($module, 'view');
+        if (! $canView) {
+            if (! $user->hasModulePermission($module, 'edit') && ! $user->hasModulePermission($module, 'delete') && $user->hasModulePermission($module, 'create') && ! ModuleCatalog::isReport($module)) {
                 return redirect()->route('workspace.create', $module);
             }
-            abort(403);
+            abort_if(ModuleCatalog::isReport($module), 403);
         }
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
+        $isStock = in_array($module, ['current-stocks', 'party-stocks-check'], true);
+        $sortColumns = $isStock ? ['name', 'in', 'out', 'balance'] : ($canView ? ['name', 'reference', 'record_date', 'status', 'total_paise', 'module', 'created_at'] : ['name', 'reference']);
+        $filters = DataTable::filters($request, $sortColumns, $isStock || ! $canView ? 'name' : 'record_date', $isStock || ! $canView ? 'asc' : 'desc');
+        $dates = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'party_id' => ['nullable', 'integer'],
@@ -67,29 +72,40 @@ class WorkspaceController extends Controller
         } else {
             $query->where('module', $module);
         }
-        $query->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(function (Builder $query) use ($search): void {
-            $query->where('name', 'like', '%'.$search.'%')->orWhere('reference', 'like', '%'.$search.'%');
-        }));
-        $query->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '>=', $date));
-        $query->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '<=', $date));
-        $query->when($filters['party_id'] ?? null, fn (Builder $query, int $id) => $query->where('party_id', $id));
-        $stockRows = null;
-        if (in_array($module, ['current-stocks', 'party-stocks-check'], true)) {
-            $stockRows = (clone $query)->with('item')->get()->groupBy('item_id')->map(function ($rows): array {
-                return [
-                    'name' => $rows->first()->item?->name ?? 'Unavailable item',
-                    'in' => $rows->filter(fn (BusinessRecord $record): bool => ModuleCatalog::stockDirections()[$record->module] > 0)->sum('quantity'),
-                    'out' => $rows->filter(fn (BusinessRecord $record): bool => ModuleCatalog::stockDirections()[$record->module] < 0)->sum('quantity'),
-                ];
+        if ($filters['search'] !== '') {
+            $query->where(function (Builder $query) use ($filters, $isStock): void {
+                if ($isStock) {
+                    $query->whereHas('item', fn (Builder $itemQuery) => $itemQuery->where('name', 'like', '%'.$filters['search'].'%')->orWhere('reference', 'like', '%'.$filters['search'].'%'));
+                } else {
+                    $query->where('name', 'like', '%'.$filters['search'].'%')->orWhere('reference', 'like', '%'.$filters['search'].'%');
+                }
             });
+        }
+        $query->when($dates['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '>=', $date));
+        $query->when($dates['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '<=', $date));
+        $query->when($dates['party_id'] ?? null, fn (Builder $query, int $id) => $query->where('party_id', $id));
+        $stockRows = null;
+        $records = null;
+        if ($isStock) {
+            $rows = (clone $query)->with('item')->get()->groupBy('item_id')->map(function ($rows): array {
+                $incoming = $rows->filter(fn (BusinessRecord $record): bool => ModuleCatalog::stockDirections()[$record->module] > 0)->sum('quantity');
+                $outgoing = $rows->filter(fn (BusinessRecord $record): bool => ModuleCatalog::stockDirections()[$record->module] < 0)->sum('quantity');
+
+                return ['name' => $rows->first()->item->name ?? 'Unavailable item', 'in' => $incoming, 'out' => $outgoing, 'balance' => $incoming - $outgoing];
+            })->sortBy($filters['sort'], SORT_NATURAL | SORT_FLAG_CASE, $filters['direction'] === 'desc')->values();
+            $stockRows = new LengthAwarePaginator(
+                $rows->forPage($filters['page'], $filters['per_page'])->values(),
+                $rows->count(), $filters['per_page'], $filters['page'],
+                ['path' => $request->url(), 'query' => $request->query()],
+            );
+        } else {
+            $records = (clone $query)->with(['creator', 'group'])->orderBy($filters['sort'], $filters['direction'])->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
         }
 
         return view('workspace.index', [
-            'title' => $title, 'module' => $module, 'report' => $report, 'stockRows' => $stockRows,
-            'records' => (clone $query)->with(['creator', 'group'])->latest('record_date')->latest('id')->paginate(15)->withQueryString(),
-            'total' => (clone $query)->sum('total_paise'),
-            'count' => (clone $query)->count(),
-            'parties' => BusinessRecord::query()->visibleTo($user)->where('module', 'parties')->orderBy('name')->get(),
+            'title' => $title, 'module' => $module, 'report' => $report, 'stockRows' => $stockRows, 'records' => $records, 'filters' => $filters,
+            'total' => $canView ? (clone $query)->sum('total_paise') : 0,
+            'parties' => $report ? BusinessRecord::query()->visibleTo($user)->where('module', 'parties')->orderBy('name')->get() : collect(),
             'notice' => $this->reportNotice($module),
         ]);
     }
@@ -198,13 +214,17 @@ class WorkspaceController extends Controller
             if ($entry->exists && $entry->user_group_id !== $groupId && ! $request->user()->isSuperAdmin() && $entry->created_by !== $request->user()->id) {
                 abort(403, 'Only the creator or super admin can change sharing.');
             }
+            if ($entry->exists && $entry->user_group_id !== $groupId && BusinessRecord::query()->where(fn (Builder $query) => $query->where('item_id', $entry->id)->orWhere('party_id', $entry->id))->exists()) {
+                throw ValidationException::withMessages(['user_group_id' => 'Sharing cannot change while this record is used by transactions.']);
+            }
             if ($groupId && ! $request->user()->isAdministrator()) {
                 abort_unless($request->user()->groups()->whereKey($groupId)->exists(), 403);
             }
             foreach (['party_id' => 'parties', 'item_id' => 'items'] as $field => $relatedModule) {
                 if (! empty($data[$field])) {
-                    $related = BusinessRecord::query()->visibleTo($request->user())->where('module', $relatedModule)->find($data[$field]);
-                    if (! $related || ($groupId && $related->user_group_id !== $groupId)) {
+                    $related = BusinessRecord::query()->visibleTo($request->user())->where('module', $relatedModule)->find((int) $data[$field]);
+                    $ownerId = $entry->exists ? $entry->created_by : $request->user()->id;
+                    if (! $related || $related->user_group_id !== $groupId || (! $groupId && $related->created_by !== $ownerId)) {
                         throw ValidationException::withMessages([$field => 'Select an accessible record with the same sharing group.']);
                     }
                 }
@@ -249,7 +269,7 @@ class WorkspaceController extends Controller
             return;
         }
         $balance = BusinessRecord::query()->where('item_id', $itemId)->where('status', 'posted')
-            ->whereIn('module', array_keys(ModuleCatalog::stockDirections()))->get()
+            ->whereIn('module', array_keys(ModuleCatalog::stockDirections()))->lockForUpdate()->get()
             ->sum(fn (BusinessRecord $record): int => $record->quantity * ModuleCatalog::stockDirections()[$record->module]);
         if ($balance < 0) {
             throw ValidationException::withMessages(['quantity' => 'Insufficient stock. This change would make the item stock negative.']);

@@ -5,6 +5,10 @@ use App\Models\Team;
 use App\Models\User;
 use Livewire\Livewire;
 
+beforeEach(function (): void {
+    registerLegacyTeamRoutes();
+});
+
 test('team member role can be updated by owner', function () {
     $owner = User::factory()->create();
     $member = User::factory()->create();

@@ -1,3 +1,4 @@
-<div>
-    <!-- Always remember that you are absolutely unique. Just like everyone else. - Margaret Mead -->
-</div>
+<x-layouts::app :title="$title">
+    <div class="page-heading"><div><div class="eyebrow">{{ strtoupper(\App\ModuleCatalog::label($module)) }}</div><h1>{{ $record->name }}</h1><p class="muted">{{ $record->reference ?? 'Record #'.$record->id }} · Created {{ $record->created_at->format('d M Y, H:i') }}</p></div><div class="heading-actions"><a class="button secondary" href="{{ route('workspace.index', $module) }}">Back to records</a>@if(auth()->user()->hasModulePermission($module, 'edit'))<x-action-icon action="edit" label="Edit record" :href="route('workspace.edit', [$module, $record->id])" />@endif</div></div>
+    <section class="card form-card"><div class="detail-grid">@foreach(['Date' => $record->record_date->format('d M Y'), 'Status' => ucfirst($record->status), 'Created by' => $record->creator->name, 'Visibility' => $record->group?->name ?? 'Private', 'Party' => $record->party?->name ?? '—', 'Item' => $record->item?->name ?? '—', 'Quantity' => number_format($record->quantity), 'Unit rate' => '₹ '.number_format($record->rate_paise / 100, 2), 'Tax' => number_format($record->tax_basis_points / 100, 2).'%', 'Total' => '₹ '.number_format($record->total_paise / 100, 2)] as $label => $value)<div><span class="muted">{{ $label }}</span><strong>{{ $value }}</strong></div>@endforeach</div>@if($record->notes)<hr /><h2>Notes</h2><p class="record-notes">{{ $record->notes }}</p>@endif</section>
+</x-layouts::app>

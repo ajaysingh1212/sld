@@ -6,6 +6,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
+beforeEach(function (): void {
+    registerLegacyTeamRoutes();
+});
+
 test('teams index page can be rendered', function () {
     $user = User::factory()->create();
 

@@ -1,4 +1,30 @@
+import { createPermissionMatrix } from './permissions.js';
+
+const fontStacks = {
+    instrument: "'Instrument Sans', 'Segoe UI', sans-serif",
+    system: "'Segoe UI', system-ui, sans-serif",
+    arial: "Arial, Helvetica, sans-serif",
+    serif: "Georgia, 'Times New Roman', serif",
+    mono: "'Courier New', ui-monospace, monospace",
+};
+
+function applyTypography({ fontSize, fontFamily }) {
+    if ([14, 16, 18, 20, 22].includes(Number(fontSize))) {
+        document.documentElement.style.setProperty('--panel-font-size', Number(fontSize) + 'px');
+    }
+    if (Object.hasOwn(fontStacks, fontFamily)) {
+        document.documentElement.style.setProperty('--panel-font-family', fontStacks[fontFamily]);
+    }
+}
+
+document.addEventListener('panel-typography-changed', event => applyTypography(event.detail));
+
 document.addEventListener('alpine:init', () => {
+    window.Alpine.data('permissionMatrix', createPermissionMatrix);
+    window.Alpine.data('panelTypography', () => ({
+        previewSize(value) { applyTypography({ fontSize: value }); },
+        previewFamily(value) { applyTypography({ fontFamily: value }); },
+    }));
     window.Alpine.data('sldWorkspace', () => ({
         layout: 'left',
         color: 'violet',

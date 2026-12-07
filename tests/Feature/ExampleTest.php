@@ -1,7 +1,7 @@
 <?php
 
-test('returns a successful response', function () {
+test('home opens the workspace dashboard', function () {
     $response = $this->get(route('home'));
 
-    $response->assertOk();
+    $response->assertRedirect(route('dashboard'));
 });

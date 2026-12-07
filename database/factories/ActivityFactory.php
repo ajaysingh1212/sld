@@ -3,22 +3,14 @@
 namespace Database\Factories;
 
 use App\Models\Activity;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Activity>
- */
+/** @extends Factory<Activity> */
 class ActivityFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
-        return [
-            //
-        ];
+        return ['actor_id' => User::factory(), 'action' => 'Created', 'subject_type' => User::class, 'subject_id' => 1, 'description' => 'Created user', 'before' => null, 'after' => ['name' => 'Example']];
     }
 }

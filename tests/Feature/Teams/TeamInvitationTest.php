@@ -7,6 +7,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
+beforeEach(function (): void {
+    registerLegacyTeamRoutes();
+});
+
 test('team invitations can be created', function () {
     Notification::fake();
 

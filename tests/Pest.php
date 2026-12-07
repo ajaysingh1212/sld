@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureTeamMembership;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /*
@@ -47,4 +49,17 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * Keep the original Teams component tests isolated from the active application routes.
+ */
+function registerLegacyTeamRoutes(): void
+{
+    Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
+        Route::livewire('settings/teams', 'pages::teams.index')->name('teams.index');
+        Route::livewire('settings/teams/{team}', 'pages::teams.edit')
+            ->middleware(EnsureTeamMembership::class)->name('teams.edit');
+    });
+    Route::getRoutes()->refreshNameLookups();
 }
