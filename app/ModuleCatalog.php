@@ -46,7 +46,7 @@ class ModuleCatalog
     /** @return array<string, int> */
     public static function stockDirections(): array
     {
-        return ['purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
+        return ['opening-stock' => 1, 'purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
     }
 
     public static function isDocument(string $module): bool

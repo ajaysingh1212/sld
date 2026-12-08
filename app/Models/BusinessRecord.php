@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\BusinessRecordFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property-read BusinessRecord|null $item
+/** @property CarbonInterface $record_date
+ *  @property-read BusinessRecord|null $item
  *  @property-read BusinessRecord|null $party
  */
 class BusinessRecord extends Model
@@ -20,6 +24,18 @@ class BusinessRecord extends Model
     use SoftDeletes;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::created(function (BusinessRecord $record): void {
+            if ($record->module === 'parties') {
+                Party::query()->create(['business_record_id' => $record->id, 'name' => $record->name, 'reference' => $record->reference, 'notes' => $record->notes]);
+            }
+            if ($record->module === 'items') {
+                Item::query()->create(['business_record_id' => $record->id, 'code' => 'IT-'.str_pad((string) $record->id, 10, '0', STR_PAD_LEFT)]);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -63,5 +79,23 @@ class BusinessRecord extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(self::class, 'party_id');
+    }
+
+    /** @return HasOne<Item, $this> */
+    public function itemProfile(): HasOne
+    {
+        return $this->hasOne(Item::class);
+    }
+
+    /** @return HasMany<StockUnit, $this> */
+    public function stockUnits(): HasMany
+    {
+        return $this->hasMany(StockUnit::class, 'item_id');
+    }
+
+    /** @return HasMany<StockMovement, $this> */
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 }

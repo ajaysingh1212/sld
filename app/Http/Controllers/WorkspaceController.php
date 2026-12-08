@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Inventory\RecordStockMovement;
 use App\DataTable;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
+use App\Models\Item;
+use App\Models\Party;
 use App\Models\UserGroup;
 use App\ModuleCatalog;
 use Illuminate\Database\Eloquent\Builder;
@@ -153,6 +156,12 @@ class WorkspaceController extends Controller
         $this->authorizeAction($request, $module, 'delete');
         DB::transaction(function () use ($request, $module, $record): void {
             $entry = $this->findRecord($request, $module, $record, true);
+            if ($entry->stockMovements()->exists()) {
+                throw ValidationException::withMessages(['record' => 'Posted serial stock entries are retained. Use a return entry to reverse a movement.']);
+            }
+            if ($module === 'party-groups' && Party::withTrashed()->where('party_group_id', $entry->id)->exists()) {
+                throw ValidationException::withMessages(['record' => 'This group is assigned to parties and cannot be deleted.']);
+            }
             if (BusinessRecord::query()->where(fn (Builder $query) => $query->where('item_id', $entry->id)->orWhere('party_id', $entry->id))->exists()) {
                 throw ValidationException::withMessages(['record' => 'This record is used by transactions and cannot be deleted.']);
             }
@@ -187,7 +196,7 @@ class WorkspaceController extends Controller
             'module' => $module, 'record' => $record, 'document' => ModuleCatalog::isDocument($module),
             'groups' => ($user->isAdministrator() ? UserGroup::query() : $user->groups())->orderBy('name')->get(),
             'parties' => BusinessRecord::query()->visibleTo($user)->where('module', 'parties')->orderBy('name')->get(),
-            'items' => BusinessRecord::query()->visibleTo($user)->where('module', 'items')->orderBy('name')->get(),
+            'items' => BusinessRecord::query()->visibleTo($user)->where('module', 'items')->with('itemProfile')->orderBy('name')->get(),
         ]);
     }
 
@@ -206,9 +215,19 @@ class WorkspaceController extends Controller
             'rate' => ['nullable', 'numeric', 'min:0', 'max:100000000', 'decimal:0,2'],
             'tax' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'stock_units' => ['nullable', 'array', 'max:500'],
+            'stock_units.*' => ['array:item_type,serial_number,rto_serial_number'],
+            'stock_units.*.item_type' => ['required', 'string'],
+            'stock_units.*.serial_number' => ['required', 'string', 'max:100'],
+            'stock_units.*.rto_serial_number' => ['nullable', 'string', 'max:100'],
+            'stock_unit_ids' => ['nullable', 'array', 'max:500'],
+            'stock_unit_ids.*' => ['integer', 'distinct'],
         ]);
         DB::transaction(function () use ($request, $module, $id, $data): void {
             $entry = $id ? $this->findRecord($request, $module, $id, true) : new BusinessRecord;
+            if ($entry->exists && $entry->stockMovements()->exists()) {
+                throw ValidationException::withMessages(['record' => 'Posted serial stock entries cannot be edited. Use a return entry for stock corrections.']);
+            }
             $before = $entry->exists ? $entry->toArray() : null;
             $groupId = empty($data['user_group_id']) ? null : (int) $data['user_group_id'];
             if ($entry->exists && $entry->user_group_id !== $groupId && ! $request->user()->isAdministrator() && $entry->created_by !== $request->user()->id) {
@@ -249,6 +268,12 @@ class WorkspaceController extends Controller
                 'quantity' => $quantity, 'rate_paise' => $rate, 'tax_basis_points' => $tax,
                 'total_paise' => $subtotal + (int) round($subtotal * $tax / 10000),
             ])->save();
+            if ($itemId && isset(ModuleCatalog::stockDirections()[$module])) {
+                $profile = Item::query()->where('business_record_id', $itemId)->first();
+                if ($profile) {
+                    app(RecordStockMovement::class)->execute($entry, $profile, $data['stock_units'] ?? [], $data['stock_unit_ids'] ?? []);
+                }
+            }
             foreach ($itemIds as $stockItemId) {
                 $this->validateStock($stockItemId);
             }

@@ -1,0 +1,9 @@
+@props(['items', 'types', 'history' => false, 'serialMode' => false])
+@unless($history)<input type="hidden" name="mode" value="{{ $serialMode ? 'serials' : 'summary' }}" />@endunless
+<select name="item_id" aria-label="Filter by item"><option value="">All items</option>@foreach($items as $item)<option value="{{ $item->id }}" @selected(request('item_id') == $item->id)>{{ $item->name }} · {{ $item->itemProfile?->code }}</option>@endforeach</select>
+<select name="item_type" aria-label="Filter by item type"><option value="">All item types</option>@foreach($types as $value => $label)<option value="{{ $value }}" @selected(request('item_type') === $value)>{{ $label }}</option>@endforeach</select>
+<label class="datatable-date"><span>{{ $history ? 'From' : 'Received from' }}</span><input type="date" name="from" value="{{ request('from') }}" aria-label="From date" /></label><label class="datatable-date"><span>To</span><input type="date" name="to" value="{{ request('to') }}" aria-label="To date" /></label>
+<input name="serial_from" value="{{ request('serial_from') }}" placeholder="Serial range from" aria-label="Serial range from" maxlength="100" />
+<input name="serial_to" value="{{ request('serial_to') }}" placeholder="Serial range to" aria-label="Serial range to" maxlength="100" />
+@if($history)<select name="movement" aria-label="Movement direction"><option value="">All movements</option><option value="in" @selected(request('movement') === 'in')>Stock in</option><option value="out" @selected(request('movement') === 'out')>Stock out</option></select>
+@else<input name="min_value" type="number" min="0" step="0.01" value="{{ request('min_value') }}" placeholder="{{ $serialMode ? 'Unit cost min ₹' : 'Stock value min ₹' }}" aria-label="Minimum value" /><input name="max_value" type="number" min="0" step="0.01" value="{{ request('max_value') }}" placeholder="{{ $serialMode ? 'Unit cost max ₹' : 'Stock value max ₹' }}" aria-label="Maximum value" />@endif

@@ -58,7 +58,7 @@ test('stock data table searches item names and sorts computed balances', functio
     $this->actingAs($admin)->get(route('workspace.index', ['module' => 'current-stocks', 'sort' => 'balance', 'direction' => 'desc']))
         ->assertOk()->assertViewHas('stockRows', fn ($rows): bool => $rows->first()['name'] === 'Beta tracker' && $rows->first()['balance'] === 12 && $rows->total() === 2);
     $this->get(route('workspace.index', ['module' => 'current-stocks', 'search' => 'Alpha']))
-        ->assertOk()->assertSee('5 units')->assertDontSee('Beta tracker')->assertViewHas('stockRows', fn ($rows): bool => $rows->total() === 1);
+        ->assertOk()->assertSee('5 units')->assertViewHas('stockRows', fn ($rows): bool => $rows->total() === 1 && $rows->first()['name'] === 'Alpha tracker');
 });
 
 test('activity data table search respects the requesting users audit scope', function () {

@@ -204,6 +204,7 @@ test('both administrators can create edit reshare and delete another owners reco
 
     $this->actingAs($admin)->post(route('workspace.store', 'parties'), [
         'name' => 'Admin created party', 'record_date' => '2026-12-07', 'status' => 'draft', 'user_group_id' => $group->id,
+        'type' => 'buyer', 'state' => 'Bihar', 'gst_registration' => 'unregistered', 'opening_balance_type' => 'receivable',
     ])->assertSessionHasNoErrors();
     $this->put(route('workspace.update', ['items', $record->id]), [
         'name' => 'Admin updated device', 'record_date' => '2026-12-07', 'status' => 'draft', 'user_group_id' => $group->id,
