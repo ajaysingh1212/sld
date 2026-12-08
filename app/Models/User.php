@@ -128,14 +128,14 @@ class User extends Authenticatable
         if (! isset(ModuleCatalog::all()[$module]) || ! in_array($action, ['view', 'create', 'edit', 'delete'], true)) {
             return false;
         }
-        if (in_array($module, ['roles', 'permissions', 'users', 'groups'], true)) {
-            return $this->isSuperAdmin();
-        }
         if ($this->isAdministrator()) {
             return true;
         }
+        if (in_array($module, ['roles', 'permissions', 'users', 'groups'], true)) {
+            return false;
+        }
         $overrides = $this->permission_overrides ?? [];
-        $actions = array_key_exists($module, $overrides) ? $overrides[$module] : ($this->role?->permissions[$module] ?? []);
+        $actions = array_key_exists($module, $overrides) ? $overrides[$module] : ($this->role?->effectivePermissions()[$module] ?? []);
 
         return in_array($action, $actions, true);
     }

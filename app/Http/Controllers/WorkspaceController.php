@@ -211,8 +211,8 @@ class WorkspaceController extends Controller
             $entry = $id ? $this->findRecord($request, $module, $id, true) : new BusinessRecord;
             $before = $entry->exists ? $entry->toArray() : null;
             $groupId = empty($data['user_group_id']) ? null : (int) $data['user_group_id'];
-            if ($entry->exists && $entry->user_group_id !== $groupId && ! $request->user()->isSuperAdmin() && $entry->created_by !== $request->user()->id) {
-                abort(403, 'Only the creator or super admin can change sharing.');
+            if ($entry->exists && $entry->user_group_id !== $groupId && ! $request->user()->isAdministrator() && $entry->created_by !== $request->user()->id) {
+                abort(403, 'Only the creator or an administrator can change sharing.');
             }
             if ($entry->exists && $entry->user_group_id !== $groupId && BusinessRecord::query()->where(fn (Builder $query) => $query->where('item_id', $entry->id)->orWhere('party_id', $entry->id))->exists()) {
                 throw ValidationException::withMessages(['user_group_id' => 'Sharing cannot change while this record is used by transactions.']);

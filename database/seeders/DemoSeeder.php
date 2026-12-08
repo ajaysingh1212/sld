@@ -19,7 +19,7 @@ class DemoSeeder extends Seeder
         if (app()->isProduction()) {
             throw new RuntimeException('Demo data may only be seeded outside production.');
         }
-        $this->call(RoleSeeder::class);
+        $this->call([RoleSeeder::class, PermissionSeeder::class]);
         DB::transaction(function (): void {
             $users = [];
             $permissions = [];

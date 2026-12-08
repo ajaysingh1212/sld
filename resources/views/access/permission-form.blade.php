@@ -1,0 +1,16 @@
+<x-layouts::app :title="$title">
+    <div class="page-heading"><div><div class="eyebrow">USER MANAGEMENT / PERMISSIONS</div><h1>{{ $title }}<span class="heading-dot">.</span></h1><p class="muted">Build reusable menu and action access, then assign it to the roles that need it.</p></div><a class="button secondary" href="{{ route('access.index', 'permissions') }}">Back to permissions</a></div>
+    <form method="POST" action="{{ $entry->exists ? route('access.update', ['permissions', $entry->id]) : route('access.store', 'permissions') }}" class="record-form">
+        @csrf @if($entry->exists) @method('PUT') @endif
+        <section class="card form-card">
+            <div class="role-creation-intro"><span class="role-creation-symbol"><x-sld-icon name="shield" /></span><div><span class="eyebrow">ACCESS THAT WORKS TOGETHER</span><h2>One permission set. The right access for every role.</h2><p class="muted">Create access such as Sales Operations or Inventory Viewer and share it across roles.</p></div></div>
+            <div class="form-grid"><label class="form-field"><span>Permission name <b>*</b></span><input name="name" value="{{ old('name', $entry->name) }}" maxlength="100" required placeholder="e.g. Sales operations" autofocus /></label><label class="form-field"><span>Description</span><textarea name="description" rows="3" maxlength="1000" placeholder="Explain what this permission set allows...">{{ old('description', $entry->description) }}</textarea></label></div>
+        </section>
+        <section class="card"><div class="form-card"><div class="section-heading"><span class="section-number">01</span><div><h2>Menu & action permissions</h2><p class="muted">Select the whole project, a menu group or individual actions. Reports provide view access.</p></div></div><div class="alert info"><x-sld-icon name="shield" /><p>Admin and Super Admin always have full access. These grants configure access for other roles.</p></div></div><x-permission-matrix :permissions="$entry->permissions ?? []" /></section>
+        <section class="card form-card"><div class="section-heading"><span class="section-number">02</span><div><h2>Assign to roles</h2><p class="muted">Access combines direct role permissions and all assigned permission sets. A user override takes precedence.</p></div></div>
+            @php $selectedRoles = session()->hasOldInput() ? old('role_ids', []) : ($entry->exists ? $entry->roles->modelKeys() : []); @endphp
+            <div class="member-grid">@foreach($roles as $role)<label class="member-option"><input type="checkbox" name="role_ids[]" value="{{ $role->id }}" @checked(in_array($role->id, $selectedRoles)) /><span class="stat-icon violet"><x-sld-icon name="shield" /></span><span><strong>{{ $role->name }}</strong><small>{{ $role->isProtected() ? 'Full access is built in' : 'Apply this permission set' }}</small></span></label>@endforeach</div>
+        </section>
+        <div class="form-footer"><span><x-sld-icon name="shield" /> Changes and role assignments are saved in activity history.</span><x-action-icon :action="$entry->exists ? 'save' : 'create'" :label="$entry->exists ? 'Save permission set' : 'Create permission set'" type="submit" class="page-create-action" /></div>
+    </form>
+</x-layouts::app>

@@ -134,7 +134,7 @@ test('administrators see records from every owner', function (string $key) {
     $this->get(route('workspace.show', ['items', $record->id]))->assertOk();
 })->with(['admin', 'super-admin']);
 
-test('non super admin roles cannot administer access even with forged grants', function (string $key) {
+test('ordinary roles cannot administer access even with forged grants', function (string $key) {
     $role = Role::query()->where('system_key', $key)->sole();
     $role->update(['permissions' => ['roles' => ['view', 'create'], 'groups' => ['view', 'create']]]);
     $user = User::factory()->for($role)->create();
@@ -142,7 +142,7 @@ test('non super admin roles cannot administer access even with forged grants', f
     $this->actingAs($user)->get(route('access.index', 'roles'))->assertForbidden();
     $this->post(route('access.store', 'groups'), ['name' => 'Forged group'])->assertForbidden();
     $this->assertDatabaseMissing('user_groups', ['name' => 'Forged group']);
-})->with(['admin', 'company', 'cnf', 'distributor', 'dealer']);
+})->with(['company', 'cnf', 'distributor', 'dealer']);
 
 test('super admin can create a group with members and a membership audit snapshot', function () {
     $admin = User::factory()->for(Role::query()->where('system_key', 'super-admin')->sole())->create();
@@ -158,7 +158,7 @@ test('super admin can set role permissions and user overrides without logging se
     $admin = User::factory()->for(Role::query()->where('system_key', 'super-admin')->sole())->create();
     $role = Role::query()->where('system_key', 'dealer')->sole();
 
-    $this->actingAs($admin)->put(route('access.update', ['permissions', $role->id]), ['name' => $role->name, 'permissions' => ['items' => ['view', 'create']]])->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put(route('access.update', ['roles', $role->id]), ['name' => $role->name, 'permissions' => ['items' => ['view', 'create']]])->assertSessionHasNoErrors();
     $this->post(route('access.store', 'users'), [
         'name' => 'Dealer One', 'email' => 'dealer@example.com', 'password' => 'SecretPassword123',
         'role_id' => $role->id, 'override_modules' => ['items'], 'permissions' => ['items' => ['view']],
@@ -246,7 +246,7 @@ test('super admin can render every menu and supported create form', function () 
     $this->actingAs($admin);
     foreach (ModuleCatalog::all() as $module => $label) {
         $this->get(route(ModuleCatalog::isAccess($module) ? 'access.index' : 'workspace.index', $module))->assertOk();
-        if (! ModuleCatalog::isReport($module) && ! in_array($module, ['activity', 'permissions'], true)) {
+        if (! ModuleCatalog::isReport($module) && $module !== 'activity') {
             $this->get(route(ModuleCatalog::isAccess($module) ? 'access.create' : 'workspace.create', $module))->assertOk();
         }
     }

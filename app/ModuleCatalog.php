@@ -54,6 +54,16 @@ class ModuleCatalog
         return isset(self::menus()['Purchase'][$module]) || isset(self::menus()['Sales'][$module]);
     }
 
+    /** @return list<string> */
+    public static function assignableActions(string $module): array
+    {
+        if (! isset(self::all()[$module]) || in_array($module, ['roles', 'permissions', 'users', 'groups'], true)) {
+            return [];
+        }
+
+        return self::isReport($module) || $module === 'activity' ? ['view'] : ['view', 'create', 'edit', 'delete'];
+    }
+
     public static function isAccess(string $module): bool
     {
         return isset(self::menus()['User management'][$module]);
