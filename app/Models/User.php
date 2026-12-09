@@ -28,6 +28,7 @@ use Illuminate\Validation\ValidationException;
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
+ * @property array<string,mixed>|null $company_profile
  * @property array{font_size?: int, font_family?: string}|null $panel_settings
  * @property array<string, list<string>>|null $permission_overrides
  * @property-read Role|null $role
@@ -73,6 +74,7 @@ class User extends Authenticatable
         return [
             'permission_overrides' => 'array',
             'panel_settings' => 'array',
+            'company_profile' => 'array',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];

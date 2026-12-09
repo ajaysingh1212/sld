@@ -6,6 +6,8 @@ use App\Actions\Inventory\RecordStockMovement;
 use App\DataTable;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
+use App\Models\InvoiceLine;
+use App\Models\InvoicePayment;
 use App\Models\Item;
 use App\Models\Party;
 use App\Models\UserGroup;
@@ -156,6 +158,9 @@ class WorkspaceController extends Controller
         $this->authorizeAction($request, $module, 'delete');
         DB::transaction(function () use ($request, $module, $record): void {
             $entry = $this->findRecord($request, $module, $record, true);
+            if (InvoiceLine::query()->where('business_record_id', $entry->id)->exists() || InvoicePayment::query()->where('business_record_id', $entry->id)->exists()) {
+                throw ValidationException::withMessages(['record' => 'Posted invoices and payment allocations are retained for the ledger.']);
+            }
             if ($entry->stockMovements()->exists()) {
                 throw ValidationException::withMessages(['record' => 'Posted serial stock entries are retained. Use a return entry to reverse a movement.']);
             }
@@ -225,6 +230,9 @@ class WorkspaceController extends Controller
         ]);
         DB::transaction(function () use ($request, $module, $id, $data): void {
             $entry = $id ? $this->findRecord($request, $module, $id, true) : new BusinessRecord;
+            if ($entry->exists && (InvoiceLine::query()->where('business_record_id', $entry->id)->exists() || InvoicePayment::query()->where('business_record_id', $entry->id)->exists())) {
+                throw ValidationException::withMessages(['record' => 'Posted invoices and payment allocations cannot be edited.']);
+            }
             if ($entry->exists && $entry->stockMovements()->exists()) {
                 throw ValidationException::withMessages(['record' => 'Posted serial stock entries cannot be edited. Use a return entry for stock corrections.']);
             }

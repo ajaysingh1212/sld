@@ -34,6 +34,9 @@ class BusinessRecord extends Model
             if ($record->module === 'items') {
                 Item::query()->create(['business_record_id' => $record->id, 'code' => 'IT-'.str_pad((string) $record->id, 10, '0', STR_PAD_LEFT)]);
             }
+            if ($record->module === 'bank-accounts') {
+                BankAccount::query()->create(['business_record_id' => $record->id, 'opening_balance_paise' => $record->rate_paise ?? 0, 'balance_paise' => $record->rate_paise ?? 0]);
+            }
         });
     }
 
@@ -54,6 +57,21 @@ class BusinessRecord extends Model
         return $query->where(function (Builder $query) use ($user): void {
             $query->where('created_by', $user->id)
                 ->orWhereIn('user_group_id', $user->groups()->select('user_groups.id'));
+        });
+    }
+
+    /** @param Builder<BusinessRecord> $query
+     * @return Builder<BusinessRecord>
+     */
+    public function scopeInventoryItemsFor(Builder $query, User $user): Builder
+    {
+        $party = Party::query()->where('user_id', $user->id)->first();
+
+        return $query->where('module', 'items')->where(function (Builder $query) use ($user, $party): void {
+            $query->where(fn (Builder $owned) => $owned->visibleTo($user));
+            if ($party) {
+                $query->orWhereHas('stockUnits', fn (Builder $units) => $units->where('holder_party_id', $party->business_record_id));
+            }
         });
     }
 
@@ -79,6 +97,12 @@ class BusinessRecord extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(self::class, 'party_id');
+    }
+
+    /** @return HasOne<Party, $this> */
+    public function partyProfile(): HasOne
+    {
+        return $this->hasOne(Party::class, 'business_record_id');
     }
 
     /** @return HasOne<Item, $this> */

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BusinessRecord;
+use App\Models\Invoice;
 use App\Models\Item;
 use App\Models\Role;
 use App\Models\StockMovement;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\StockMovementSeeder;
 use Database\Seeders\StockUnitSeeder;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->admin = User::factory()->for(Role::query()->where('system_key', 'super-admin')->sole())->create();
@@ -171,13 +173,15 @@ test('a serial from another item cannot be issued and backdated issues do not ch
 test('a purchase return cannot be received as a sales return', function () {
     $this->actingAs($this->admin)->post(route('items.store'), $this->itemData)->assertSessionHasNoErrors();
     $item = Item::query()->sole();
-    $unit = StockUnit::query()->where('serial_number', 'SN-C001')->sole();
     $party = BusinessRecord::factory()->create(['module' => 'parties', 'created_by' => $this->admin->id, 'updated_by' => $this->admin->id]);
-    $data = ['name' => 'Returned to supplier', 'record_date' => today()->toDateString(), 'status' => 'posted', 'party_id' => $party->id, 'item_id' => $item->business_record_id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]];
-    $this->post(route('workspace.store', 'purchase-return'), $data)->assertSessionHasNoErrors();
+    $this->post(route('invoices.store', ['module' => 'purchase']), ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id, 'invoice_date' => today()->toDateString(), 'payment_type' => 'credit', 'lines' => [['item_id' => $item->business_record_id, 'item_type' => 'cng', 'quantity' => 1, 'gst_price' => 3000, 'cash_price' => 1000, 'tax_rate' => 18, 'discount_mode' => 'percent', 'discount_value' => 0, 'serials' => [['serial_number' => 'RETURN-C001']]]]])->assertRedirect()->assertSessionHasNoErrors();
+    $invoice = Invoice::query()->sole();
+    $unit = StockUnit::query()->where('serial_number', 'RETURN-C001')->sole();
+    $this->post(route('purchase-returns.store'), ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id, 'invoice_id' => $invoice->id, 'return_date' => today()->toDateString(), 'lines_payload' => json_encode([['line_id' => $invoice->lines()->sole()->id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]]])])->assertRedirect()->assertSessionHasNoErrors();
+    $data = ['name' => 'Cannot receive supplier return', 'record_date' => today()->toDateString(), 'status' => 'posted', 'party_id' => $party->id, 'item_id' => $item->business_record_id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]];
     $this->post(route('workspace.store', 'sales-return'), $data)->assertSessionHasErrors('stock_unit_ids');
-    expect($unit->fresh()->status)->toBe('out');
-    $this->assertDatabaseCount('stock_movements', 4);
+    expect($unit->fresh()->status)->toBe('returned');
+    $this->assertDatabaseCount('stock_movements', 5);
 });
 
 test('sample inventory seeders are repeatable and preserve paired serial movements', function () {

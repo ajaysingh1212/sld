@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ItemType;
 use Database\Factories\StockUnitFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,24 @@ class StockUnit extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    /** @param Builder<StockUnit> $query
+     * @return Builder<StockUnit>
+     */
+    public function scopeHeldBy(Builder $query, User $user, ?int $partyId = null): Builder
+    {
+        $self = Party::query()->where('user_id', $user->id)->first();
+        if ($partyId !== null) {
+            abort_unless($user->isAdministrator() || $self?->business_record_id === $partyId || Party::query()->visibleTo($user)->where('business_record_id', $partyId)->exists(), 403);
+
+            return $query->where('holder_party_id', $partyId);
+        }
+        if ($self) {
+            return $query->where('holder_party_id', $self->business_record_id);
+        }
+
+        return $query->whereNull('holder_party_id')->whereHas('item', fn (Builder $items) => $items->visibleTo($user));
+    }
 
     protected function casts(): array
     {

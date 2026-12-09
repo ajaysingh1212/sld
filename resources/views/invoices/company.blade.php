@@ -1,0 +1,8 @@
+<x-layouts::app :title="$title">
+<div class="page-heading"><div><div class="eyebrow">PROFILE / PANEL SETTINGS</div><h1>Company &amp; invoices.</h1><p class="muted">Your branding, contact details and terms appear on new purchase documents.</p></div><a class="button secondary" href="{{ route('panel.edit') }}">Panel typography</a></div>
+<form method="POST" action="{{ route('company.update') }}" enctype="multipart/form-data" class="card form-card">@csrf @method('PUT')<div class="invoice-header-grid">
+@foreach(['name'=>'Company name','email'=>'Contact email','phone'=>'Contact number','gst'=>'Company GSTIN','pan'=>'PAN'] as $key=>$label)<x-party-field :name="$key" :label="$label" :value="$profile[$key]??''" :required="$key==='name'" />@endforeach
+<label class="form-field"><span>Company logo</span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" /><small>PNG, JPG or WebP ? maximum 2 MB</small>@if(!empty($profile['logo_path']))<img class="company-logo-preview" src="{{ route('company.logo',auth()->id()) }}" alt="Current company logo" />@endif</label><label class="form-field"><span>Default invoice colour</span><input type="color" name="theme" value="{{ old('theme',$profile['theme']??'#0f766e') }}" /></label></div>
+@foreach(['address'=>'Company address','bank'=>'Bank / account / IFSC / UPI details','terms'=>'Terms & conditions'] as $key=>$label)<label class="form-field"><span>{{ $label }}</span><textarea name="{{ $key }}" rows="{{ $key==='terms'?5:3 }}">{{ old($key,$profile[$key]??'') }}</textarea></label>@endforeach
+<div class="form-footer"><button class="button primary">Save company settings</button></div></form>
+</x-layouts::app>

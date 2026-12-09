@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\DataTable;
 use App\Enums\ItemType;
 use App\Models\BusinessRecord;
+use App\Models\Party;
 use App\Models\StockUnit;
 use App\ModuleCatalog;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,9 +34,9 @@ class InventoryController extends Controller
                 ->map(fn (StockUnit $row): array => ['item_id' => $row->item_id, 'name' => $row->item->name, 'code' => $row->item->itemProfile?->code,
                     'item_type' => $row->item_type->value, 'type_label' => $row->item_type->label(), 'in' => (int) $row->getAttribute('balance'), 'out' => 0, 'balance' => (int) $row->getAttribute('balance'), 'valuation' => (int) $row->getAttribute('valuation'), 'tracked' => true]);
             $legacy = collect();
-            if (! $request->filled('item_type') && ! $request->filled('serial_from') && ! $request->filled('serial_to') && ! $request->filled('from') && ! $request->filled('to')) {
+            if (! $request->filled('holder_party_id') && ! Party::query()->where('user_id', $request->user()->id)->exists() && ! $request->filled('item_type') && ! $request->filled('serial_from') && ! $request->filled('serial_to') && ! $request->filled('from') && ! $request->filled('to')) {
                 $incoming = array_keys(array_filter(ModuleCatalog::stockDirections(), fn (int $direction): bool => $direction > 0));
-                $legacyQuery = BusinessRecord::query()->visibleTo($request->user())->where('status', 'posted')->whereIn('module', array_keys(ModuleCatalog::stockDirections()))
+                $legacyQuery = BusinessRecord::query()->visibleTo($request->user())->where('status', 'posted')->whereIn('module', array_keys(ModuleCatalog::stockDirections()))->whereDoesntHave('stockMovements')
                     ->whereHas('item', fn (Builder $items) => $items->visibleTo($request->user())->whereHas('itemProfile', fn (Builder $profiles) => $profiles->where('serial_tracking', false)))
                     ->when($data['item_id'] ?? null, fn (Builder $query, string $id) => $query->where('item_id', $id));
                 if ($filters['search'] !== '') {
@@ -68,8 +69,16 @@ class InventoryController extends Controller
         abort_unless($request->user()->hasModulePermission('stocks-history', 'view'), 403);
         $data = $this->validateFilters($request);
         $filters = DataTable::filters($request, ['record_date', 'name', 'quantity', 'created_at'], 'record_date', 'desc');
-        $query = BusinessRecord::query()->visibleTo($request->user())->where('status', 'posted')->whereIn('module', array_keys(ModuleCatalog::stockDirections()))
-            ->whereHas('item', fn (Builder $items) => $items->visibleTo($request->user()))
+        $selfParty = Party::query()->where('user_id', $request->user()->id)->first();
+        $holder = $request->filled('holder_party_id') ? $request->integer('holder_party_id') : $selfParty?->business_record_id;
+        StockUnit::query()->heldBy($request->user(), $holder);
+        $query = BusinessRecord::query()->where('status', 'posted')->whereIn('module', array_keys(ModuleCatalog::stockDirections()));
+        if ($holder !== null) {
+            $query->whereHas('stockMovements', fn (Builder $movements) => $movements->where('holder_party_id', $holder));
+        } else {
+            $query->visibleTo($request->user())->whereHas('item', fn (Builder $items) => $items->visibleTo($request->user()))->where(fn (Builder $records) => $records->whereDoesntHave('stockMovements')->orWhereHas('stockMovements', fn (Builder $movements) => $movements->whereNull('holder_party_id')));
+        }
+        $query
             ->when($data['item_id'] ?? null, fn (Builder $query, string $id) => $query->where('item_id', $id))
             ->when($data['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '>=', $date))
             ->when($data['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('record_date', '<=', $date));
@@ -81,7 +90,7 @@ class InventoryController extends Controller
         if ($request->filled('item_type') || $request->filled('serial_from') || $request->filled('serial_to')) {
             $query->whereHas('stockMovements.unit', fn (Builder $units) => $this->filterSerials($units, $request));
         }
-        $records = $query->with(['item.itemProfile', 'creator', 'stockMovements' => fn ($movements) => $movements->whereHas('unit', fn (Builder $units) => $this->filterSerials($units, $request))->with('unit')])
+        $records = $query->with(['item.itemProfile', 'creator', 'stockMovements' => fn ($movements) => $movements->where('holder_party_id', $holder)->whereHas('unit', fn (Builder $units) => $this->filterSerials($units, $request))->with('unit')])
             ->orderBy($filters['sort'], $filters['direction'])->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
 
         return view('inventory.history', $this->viewData($request, 'stocks-history', $filters) + compact('records'));
@@ -92,6 +101,7 @@ class InventoryController extends Controller
     {
         return $request->validate([
             'mode' => ['nullable', Rule::in(['summary', 'serials'])], 'item_id' => ['nullable', 'integer'],
+            'holder_party_id' => ['nullable', 'integer'],
             'item_type' => ['nullable', Rule::enum(ItemType::class)], 'movement' => ['nullable', Rule::in(['in', 'out'])],
             'serial_from' => ['nullable', 'string', 'max:100'], 'serial_to' => ['nullable', 'string', 'max:100'],
             'from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from'],
@@ -103,7 +113,7 @@ class InventoryController extends Controller
     /** @return Builder<StockUnit> */
     private function unitQuery(Request $request): Builder
     {
-        $query = StockUnit::query()->whereHas('item', fn (Builder $items) => $items->visibleTo($request->user()));
+        $query = StockUnit::query()->heldBy($request->user(), $request->filled('holder_party_id') ? $request->integer('holder_party_id') : null);
         $this->filterSerials($query, $request);
         $query->when($request->input('item_id'), fn (Builder $query, string $id) => $query->where('item_id', $id));
         $query->when($request->input('from'), fn (Builder $query, string $date) => $query->whereDate('received_on', '>=', $date));
@@ -133,7 +143,7 @@ class InventoryController extends Controller
      */
     private function viewData(Request $request, string $module, array $filters): array
     {
-        return ['title' => $module === 'current-stocks' ? 'Current stocks' : 'Stock history', 'module' => $module, 'filters' => $filters, 'types' => ItemType::options(),
-            'items' => BusinessRecord::query()->visibleTo($request->user())->where('module', 'items')->with('itemProfile')->orderBy('name')->get()];
+        return ['title' => $module === 'current-stocks' ? 'Current stocks' : 'Stock history', 'module' => $module, 'filters' => $filters, 'types' => ItemType::options(), 'holderName' => $request->filled('holder_party_id') ? BusinessRecord::query()->whereKey($request->integer('holder_party_id'))->value('name') : null,
+            'items' => BusinessRecord::query()->inventoryItemsFor($request->user())->with('itemProfile')->orderBy('name')->get()];
     }
 }

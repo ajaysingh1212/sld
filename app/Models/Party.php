@@ -18,6 +18,20 @@ class Party extends Model
 
     protected $guarded = [];
 
+    /** @return array{payable: int, receivable: int} */
+    public function financialSummary(User $user): array
+    {
+        $rows = Invoice::query()->visibleTo($user)->where('party_id', $this->business_record_id)
+            ->select('kind')->selectRaw('SUM(total_paise) as invoice_total, SUM(paid_paise) as paid_total, SUM(returned_paise) as returned_total')->groupBy('kind')->get();
+        $balances = ['payable' => 0, 'receivable' => 0];
+        foreach ($rows as $row) {
+            $key = $row->kind === 'purchase' ? 'payable' : 'receivable';
+            $balances[$key] = (int) $row->getAttribute('invoice_total') - (int) $row->getAttribute('paid_total') - (int) $row->getAttribute('returned_total');
+        }
+
+        return $balances;
+    }
+
     public static function generateReference(): string
     {
         do {

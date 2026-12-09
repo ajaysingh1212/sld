@@ -1,6 +1,7 @@
 import { createPermissionMatrix } from './permissions.js';
 import { createPartyWizard } from './party-form.js';
 import { createItemWizard, createStockEntry } from './item-form.js';
+import { createInvoiceEditor, createPaymentEditor, createPurchaseReturnEditor } from './invoice-form.js';
 
 const fontStacks = {
     instrument: "'Instrument Sans', 'Segoe UI', sans-serif",
@@ -24,6 +25,9 @@ document.addEventListener('panel-typography-changed', event => applyTypography(e
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('partyWizard', createPartyWizard);
     window.Alpine.data('itemWizard', createItemWizard);
+    window.Alpine.data('invoiceEditor', createInvoiceEditor);
+    window.Alpine.data('paymentEditor', createPaymentEditor);
+    window.Alpine.data('purchaseReturnEditor', createPurchaseReturnEditor);
     window.Alpine.data('stockEntry', createStockEntry);
     window.Alpine.data('permissionMatrix', createPermissionMatrix);
     window.Alpine.data('panelTypography', () => ({

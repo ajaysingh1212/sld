@@ -4,6 +4,7 @@
             <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
             <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
             <flux:navlist.item :href="route('panel.edit')" :current="request()->routeIs('panel.edit')" wire:navigate>{{ __('Panel settings') }}</flux:navlist.item>
+            <flux:navlist.item :href="route('company.edit')" :current="request()->routeIs('company.*')">Company &amp; invoices</flux:navlist.item>
             <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
         </flux:navlist>
     </div>

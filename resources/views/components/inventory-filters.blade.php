@@ -1,4 +1,5 @@
 @props(['items', 'types', 'history' => false, 'serialMode' => false])
+@if(request()->filled('holder_party_id'))<input type="hidden" name="holder_party_id" value="{{ request('holder_party_id') }}" />@endif
 @unless($history)<input type="hidden" name="mode" value="{{ $serialMode ? 'serials' : 'summary' }}" />@endunless
 <select name="item_id" aria-label="Filter by item"><option value="">All items</option>@foreach($items as $item)<option value="{{ $item->id }}" @selected(request('item_id') == $item->id)>{{ $item->name }} · {{ $item->itemProfile?->code }}</option>@endforeach</select>
 <select name="item_type" aria-label="Filter by item type"><option value="">All item types</option>@foreach($types as $value => $label)<option value="{{ $value }}" @selected(request('item_type') === $value)>{{ $label }}</option>@endforeach</select>

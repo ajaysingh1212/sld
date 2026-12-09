@@ -49,6 +49,7 @@ new #[Title('Panel settings')] class extends Component {
 <section class="w-full panel-settings-page">
     @include('partials.settings-heading')
     <x-pages::settings.layout heading="Panel settings" subheading="Make every screen comfortable to read. Your choices are saved with your account.">
+        <div class="invoice-settings-tabs"><a class="button secondary" href="{{ route('panel.edit') }}">Typography</a><a class="button secondary" href="{{ route('company.edit') }}">Company &amp; invoices</a></div>
         <form wire:submit="savePanelSettings" class="panel-preferences-form" x-data="panelTypography">
             <div class="panel-preferences-intro"><span class="stat-icon violet"><x-sld-icon name="type" /></span><div><h2>Your panel. Your reading style.</h2><p class="muted">Applies to navigation, forms, tables, reports and settings.</p></div></div>
             <label class="form-field"><span>Font size</span><select wire:model="fontSize" @change="previewSize($event.target.value)" aria-label="Panel font size">@foreach(\App\PanelPreferences::SIZES as $size)<option value="{{ $size }}">{{ $size }} px{{ $size === 16 ? ' · Recommended' : '' }}</option>@endforeach</select>@error('fontSize')<small class="field-error">{{ $message }}</small>@enderror</label>

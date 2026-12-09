@@ -1,16 +1,98 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\BankController;
+use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\PartyController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PurchaseDocumentController;
+use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+
+    Route::prefix('invoices/{module}')->whereIn('module', ['purchase', 'sales-invoice'])->name('invoices.')->group(function (): void {
+        Route::get('/', [InvoiceController::class, 'index'])->name('index');
+        Route::get('/create', [InvoiceController::class, 'create'])->name('create');
+        Route::post('/', [InvoiceController::class, 'store'])->name('store');
+        Route::get('/{record}', [InvoiceController::class, 'show'])->whereNumber('record')->name('show');
+        Route::get('/{record}/edit', [InvoiceController::class, 'edit'])->whereNumber('record')->name('edit');
+        Route::put('/{record}', [InvoiceController::class, 'update'])->whereNumber('record')->name('update');
+        Route::delete('/{record}', function (): never {
+            throw ValidationException::withMessages(['record' => 'Posted invoices are retained with their payment and serial history.']);
+        })->whereNumber('record');
+    });
+    Route::get('invoice-options/serials/{record}', [InvoiceController::class, 'serials'])->whereNumber('record')->name('invoices.serials');
+    Route::get('invoice-options/party/{record}', [InvoiceController::class, 'partySummary'])->whereNumber('record')->name('invoices.party-summary');
+    Route::get('invoice-attachments/{record}/{position}', [InvoiceController::class, 'attachment'])->whereNumber(['record', 'position'])->name('invoices.attachment');
+    Route::get('settings/panel/company', [CompanyProfileController::class, 'edit'])->name('company.edit');
+    Route::put('settings/panel/company', [CompanyProfileController::class, 'update'])->name('company.update');
+    Route::get('document-logo/{type}/{record}', [CompanyProfileController::class, 'documentLogo'])->whereIn('type', ['invoice', 'draft'])->whereNumber('record')->name('company.document-logo');
+    Route::get('company-logo/{user}', [CompanyProfileController::class, 'logo'])->whereNumber('user')->name('company.logo');
+    Route::prefix('purchase-documents/{module}')->whereIn('module', ['smart-purchase', 'purchase-estimate'])->name('purchase-documents.')->group(function (): void {
+        Route::get('/', [PurchaseDocumentController::class, 'index'])->name('index');
+        Route::get('/create', [PurchaseDocumentController::class, 'create'])->name('create');
+        Route::post('/', [PurchaseDocumentController::class, 'store'])->name('store');
+        Route::get('/{document}', [PurchaseDocumentController::class, 'show'])->whereNumber('document')->name('show');
+        Route::get('/{document}/files/{position}', [PurchaseDocumentController::class, 'attachment'])->whereNumber(['document', 'position'])->name('attachment');
+        Route::get('/{document}/edit', [PurchaseDocumentController::class, 'edit'])->whereNumber('document')->name('edit');
+        Route::put('/{document}', [PurchaseDocumentController::class, 'update'])->whereNumber('document')->name('update');
+        Route::delete('/{document}', [PurchaseDocumentController::class, 'destroy'])->whereNumber('document')->name('destroy');
+        Route::get('/{document}/convert', [PurchaseDocumentController::class, 'conversion'])->whereNumber('document')->name('conversion');
+        Route::post('/{document}/convert', [PurchaseDocumentController::class, 'convert'])->whereNumber('document')->name('convert');
+    });
+    foreach (['smart-purchase', 'purchase-estimate'] as $draftModule) {
+        Route::get('workspace/'.$draftModule, [PurchaseDocumentController::class, 'index'])->defaults('module', $draftModule);
+        Route::get('workspace/'.$draftModule.'/create', [PurchaseDocumentController::class, 'create'])->defaults('module', $draftModule);
+        Route::post('workspace/'.$draftModule, [PurchaseDocumentController::class, 'store'])->defaults('module', $draftModule);
+    }
+    Route::prefix('purchase-returns')->name('purchase-returns.')->group(function (): void {
+        Route::get('/', [PurchaseReturnController::class, 'index'])->name('index');
+        Route::get('/create', [PurchaseReturnController::class, 'create'])->name('create');
+        Route::get('/options', [PurchaseReturnController::class, 'options'])->name('options');
+        Route::post('/', [PurchaseReturnController::class, 'store'])->name('store');
+        Route::get('/{document}', [PurchaseReturnController::class, 'show'])->whereNumber('document')->name('show');
+    });
+    Route::get('workspace/purchase-return', [PurchaseReturnController::class, 'index']);
+    Route::get('workspace/purchase-return/create', [PurchaseReturnController::class, 'create']);
+    Route::post('workspace/purchase-return', [PurchaseReturnController::class, 'store']);
+
+    Route::prefix('settlements/{module}')->whereIn('module', ['payout', 'payment-in'])->name('payments.')->group(function (): void {
+        Route::get('/', [PaymentController::class, 'index'])->name('index');
+        Route::get('/create', [PaymentController::class, 'create'])->name('create');
+        Route::get('/open-invoices', [PaymentController::class, 'options'])->name('options');
+        Route::post('/', [PaymentController::class, 'store'])->name('store');
+        Route::match(['get', 'put', 'delete'], '/{record}/{action?}', fn () => abort(405))->whereNumber('record');
+    });
+    foreach (['purchase', 'sales-invoice'] as $invoiceModule) {
+        Route::get('workspace/'.$invoiceModule, [InvoiceController::class, 'index'])->defaults('module', $invoiceModule);
+        Route::get('workspace/'.$invoiceModule.'/create', [InvoiceController::class, 'create'])->defaults('module', $invoiceModule);
+        Route::post('workspace/'.$invoiceModule, [InvoiceController::class, 'store'])->defaults('module', $invoiceModule);
+    }
+    foreach (['payout', 'payment-in'] as $paymentModule) {
+        Route::get('workspace/'.$paymentModule, [PaymentController::class, 'index'])->defaults('module', $paymentModule);
+        Route::get('workspace/'.$paymentModule.'/create', [PaymentController::class, 'create'])->defaults('module', $paymentModule);
+        Route::post('workspace/'.$paymentModule, [PaymentController::class, 'store'])->defaults('module', $paymentModule);
+    }
+    Route::prefix('workspace/bank-accounts')->name('banks.')->group(function (): void {
+        Route::get('/', [BankController::class, 'index'])->defaults('module', 'bank-accounts')->name('index');
+        Route::get('/create', [BankController::class, 'create'])->defaults('module', 'bank-accounts')->name('create');
+        Route::post('/', [BankController::class, 'save'])->name('store');
+        Route::get('/{record}', [BankController::class, 'show'])->whereNumber('record')->name('show');
+        Route::get('/{record}/edit', [BankController::class, 'edit'])->whereNumber('record')->name('edit');
+        Route::put('/{record}', [BankController::class, 'save'])->whereNumber('record')->name('update');
+        Route::delete('/{record}', [BankController::class, 'destroy'])->whereNumber('record')->name('destroy');
+    });
+    Route::get('workspace/bank-transactions', [BankController::class, 'entries'])->defaults('module', 'bank-transactions')->name('banks.entries');
+    Route::get('workspace/bank-report', [BankController::class, 'entries'])->defaults('module', 'bank-report')->name('banks.report');
 
     Route::get('workspace/item-types', [ItemController::class, 'types'])->defaults('module', 'item-types')->name('items.types');
     Route::get('workspace/item-types/create', [ItemController::class, 'types'])->defaults('module', 'item-types');

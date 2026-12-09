@@ -7,6 +7,7 @@ use App\DataTable;
 use App\Http\Requests\SavePartyRequest;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
+use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\Role;
 use App\Models\User;
@@ -102,7 +103,8 @@ class PartyController extends Controller
         $this->authorizeAction($request, 'view');
         $party = $this->findParty($request, $record)->load(['partyGroup', 'user.role', 'record.creator', 'record.group']);
 
-        return view('parties.show', ['title' => $party->name, 'module' => 'parties', 'party' => $party]);
+        return view('parties.show', ['title' => $party->name, 'module' => 'parties', 'party' => $party, 'financial' => $party->financialSummary($request->user()),
+            'invoices' => Invoice::query()->visibleTo($request->user())->where('party_id', $record)->with(['creator', 'payments.creator', 'payments.bank.record', 'returns.creator'])->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString()]);
     }
 
     public function store(SavePartyRequest $request): RedirectResponse

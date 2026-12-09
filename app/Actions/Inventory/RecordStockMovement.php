@@ -5,6 +5,7 @@ namespace App\Actions\Inventory;
 use App\Enums\ItemType;
 use App\Models\BusinessRecord;
 use App\Models\Item;
+use App\Models\Party;
 use App\Models\StockMovement;
 use App\Models\StockUnit;
 use App\ModuleCatalog;
@@ -40,7 +41,7 @@ class RecordStockMovement
             foreach ($rows as $row) {
                 try {
                     $units->push(StockUnit::query()->create($row + [
-                        'item_id' => $entry->item_id, 'source_record_id' => $entry->id, 'status' => 'in_stock',
+                        'item_id' => $entry->item_id, 'source_record_id' => $entry->id, 'status' => 'in_stock', 'holder_party_id' => Party::query()->where('user_id', $entry->created_by)->value('business_record_id'),
                         'purchase_gst_paise' => $item->purchase_gst_paise, 'purchase_cash_paise' => $item->purchase_cash_paise,
                         'cost_paise' => $item->purchase_total_paise, 'received_on' => $entry->record_date,
                     ]));
@@ -53,7 +54,7 @@ class RecordStockMovement
                 'stock_unit_ids' => ['required', 'array', 'size:'.$entry->quantity, 'max:500'],
                 'stock_unit_ids.*' => ['required', 'integer', 'distinct'],
             ])->validate();
-            $units = StockUnit::query()->where('item_id', $entry->item_id)->whereIn('id', $unitIds)->orderBy('id')->lockForUpdate()->get();
+            $units = StockUnit::query()->heldBy($entry->creator)->where('item_id', $entry->item_id)->whereIn('id', $unitIds)->orderBy('id')->lockForUpdate()->get();
             if ($units->count() !== $entry->quantity || $units->contains(fn (StockUnit $unit): bool => $unit->status !== ($direction > 0 ? 'out' : 'in_stock'))) {
                 throw ValidationException::withMessages(['stock_unit_ids' => 'Select the exact number of eligible serials belonging to this item. A serial cannot be issued twice.']);
             }
@@ -70,7 +71,7 @@ class RecordStockMovement
         }
         foreach ($units as $unit) {
             StockMovement::query()->create([
-                'business_record_id' => $entry->id, 'stock_unit_id' => $unit->id,
+                'business_record_id' => $entry->id, 'stock_unit_id' => $unit->id, 'holder_party_id' => $unit->holder_party_id,
                 'direction' => $direction, 'cost_paise' => $unit->cost_paise, 'movement_date' => $entry->record_date,
             ]);
         }
