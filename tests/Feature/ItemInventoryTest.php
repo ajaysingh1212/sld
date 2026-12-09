@@ -8,8 +8,7 @@ use App\Models\StockMovement;
 use App\Models\StockUnit;
 use App\Models\User;
 use App\Models\UserGroup;
-use Database\Seeders\StockMovementSeeder;
-use Database\Seeders\StockUnitSeeder;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -184,10 +183,10 @@ test('a purchase return cannot be received as a sales return', function () {
     $this->assertDatabaseCount('stock_movements', 5);
 });
 
-test('sample inventory seeders are repeatable and preserve paired serial movements', function () {
-    $this->seed(StockUnitSeeder::class);
-    $this->seed(StockMovementSeeder::class);
-    $this->assertDatabaseCount('stock_units', 3);
-    $this->assertDatabaseCount('stock_movements', 3);
-    $this->assertDatabaseCount('items', 1);
+test('fresh inventory seeders preserve serial movements across repeated runs', function () {
+    $this->seed(DatabaseSeeder::class);
+    $this->seed(DatabaseSeeder::class);
+    $this->assertDatabaseCount('stock_units', 75);
+    $this->assertDatabaseCount('stock_movements', 258);
+    $this->assertDatabaseCount('items', 3);
 });

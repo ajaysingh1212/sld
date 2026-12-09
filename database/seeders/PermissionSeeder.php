@@ -10,12 +10,12 @@ class PermissionSeeder extends Seeder
     public function run(): void
     {
         Permission::query()->firstOrCreate(['name' => 'Sales operations'], [
-            'description' => 'Manage sales invoices and view the device catalog and stock.',
-            'permissions' => ['sales-invoice' => ['view', 'create', 'edit', 'delete'], 'items' => ['view'], 'current-stocks' => ['view']],
+            'description' => 'Sales invoice operations with party, catalog and stock visibility.',
+            'permissions' => ['sales-invoice' => ['view', 'create', 'edit', 'delete'], 'parties' => ['view'], 'items' => ['view'], 'current-stocks' => ['view']],
         ]);
         Permission::query()->firstOrCreate(['name' => 'Inventory viewer'], [
-            'description' => 'Read-only device catalog and inventory reports.',
-            'permissions' => ['items' => ['view'], 'current-stocks' => ['view'], 'stocks-history' => ['view']],
+            'description' => 'Read-only item catalog, current stock, stock history and party stock.',
+            'permissions' => ['items' => ['view'], 'current-stocks' => ['view'], 'stocks-history' => ['view'], 'party-stocks-check' => ['view']],
         ]);
     }
 }

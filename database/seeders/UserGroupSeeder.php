@@ -2,16 +2,19 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
+use App\Models\Activity;
+use App\Models\User;
+use App\Models\UserGroup;
 
-class UserGroupSeeder extends Seeder
+class UserGroupSeeder extends SldSeeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        //
+        $group = UserGroup::query()->firstOrCreate(['name' => self::GROUP]);
+        $members = User::query()->whereIn('email', ['super-admin@sld.test', 'admin@sld.test', 'company@sld.test', 'cnf@sld.test', 'distributor@sld.test', 'dealer@sld.test'])->pluck('id')->all();
+        if ($group->wasRecentlyCreated) {
+            $group->members()->syncWithoutDetaching($members);
+            Activity::record($this->actor(), 'Seeded sharing group', $group, null, ['name' => $group->name, 'members' => $members]);
+        }
     }
 }
