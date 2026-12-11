@@ -385,3 +385,119 @@ test('dashboard stock entry links open the matching return document and respect 
     $this->get(route('workspace.show', ['sales-return', $record->id]))->assertRedirect(route('sales-returns.show', $return->id));
     $this->actingAs($s['buyer'])->get(route('workspace.show', ['sales-return', $record->id]))->assertNotFound();
 });
+
+test('every sales return automatically posts a linked credit note without applying the credit twice', function () {
+    $s = salesReturnScenario();
+    $this->actingAs($s['admin'])->post(route('sales-returns.store'), salesReturnInput($s))->assertSessionHasNoErrors();
+    $return = PurchaseDocument::query()->where('module', 'sales-return')->sole();
+    $note = $return->creditNote;
+    expect($note->module)->toBe('credit-notes');
+    expect($note->status)->toBe('posted');
+    expect($note->total_paise)->toBe(25000);
+    expect($note->reference)->toBe($s['sale']->number);
+    expect($note->party_id)->toBe($s['party']->id);
+    expect($note->created_by)->toBe($s['seller']->id);
+    expect($note->updated_by)->toBe($s['admin']->id);
+    expect($note->record_date->toDateString())->toBe($return->document_date->toDateString());
+    expect($s['sale']->fresh()->returned_paise)->toBe(25000);
+    expect($s['party']->partyProfile->financialSummary($s['seller'])['receivable'])->toBe(25000);
+    expect($s['bank']->fresh()->balance_paise)->toBe(100000);
+    $this->assertDatabaseHas('activities', ['actor_id' => $s['admin']->id, 'action' => 'Sales return credit note posted', 'subject_id' => $note->id]);
+    $this->get(route('credit-notes.index'))->assertOk()->assertSee($note->name)->assertSee($return->number)->assertSee($s['party']->name);
+    $this->get(route('credit-notes.show', $note->id))->assertOk()->assertSee('CREDIT NOTE')->assertSee('RETURN-001')->assertSee('RTO-001')->assertSee($s['sale']->number)->assertSee('250.00');
+    $this->get(route('sales-returns.show', $return->id))->assertOk()->assertSee($note->name);
+    $this->actingAs($s['seller'])->get(route('parties.show', $s['party']->id))->assertOk()->assertSee($note->name);
+});
+
+test('retrying returns never duplicates credit notes and separate partial returns get separate notes', function () {
+    $s = salesReturnScenario();
+    $input = salesReturnInput($s);
+    $this->actingAs($s['seller'])->post(route('sales-returns.store'), $input)->assertSessionHasNoErrors();
+    $this->post(route('sales-returns.store'), $input)->assertSessionHasNoErrors();
+    expect(BusinessRecord::query()->where('module', 'credit-notes')->count())->toBe(1);
+    $this->post(route('sales-returns.store'), salesReturnInput($s, [$s['units'][1]->id]))->assertSessionHasNoErrors();
+    expect(BusinessRecord::query()->where('module', 'credit-notes')->count())->toBe(2);
+    expect(BusinessRecord::query()->where('module', 'credit-notes')->sum('total_paise'))->toBe(50000);
+    expect($s['sale']->fresh()->returned_paise)->toBe(50000);
+    expect($s['sale']->fresh()->outstanding())->toBe(0);
+});
+
+test('credit note access follows its own menu permission and original seller sharing group', function () {
+    $s = salesReturnScenario();
+    $group = UserGroup::factory()->create();
+    $s['sale']->update(['user_group_id' => $group->id]);
+    $viewer = User::factory()->for(Role::factory()->create(['permissions' => ['credit-notes' => ['view']]]))->create();
+    $group->members()->attach([$s['seller']->id, $viewer->id]);
+    $this->get(route('credit-notes.index'))->assertRedirect(route('login'));
+    $this->actingAs($s['seller'])->post(route('sales-returns.store'), salesReturnInput($s))->assertSessionHasNoErrors();
+    $note = BusinessRecord::query()->where('module', 'credit-notes')->sole();
+    $this->get(route('credit-notes.index'))->assertForbidden();
+    $this->get(route('credit-notes.show', $note->id))->assertForbidden();
+    $this->actingAs($viewer)->get(route('credit-notes.show', $note->id))->assertOk()->assertSee('RTO-001');
+    $outsider = User::factory()->for(Role::factory()->create(['permissions' => ['credit-notes' => ['view']]]))->create();
+    $this->actingAs($outsider)->get(route('credit-notes.show', $note->id))->assertNotFound();
+    $this->get(route('credit-notes.index'))->assertOk()->assertDontSee($note->name);
+});
+
+test('linked credit notes cannot be edited or deleted through generic workspace routes', function () {
+    $s = salesReturnScenario();
+    $this->actingAs($s['admin'])->post(route('sales-returns.store'), salesReturnInput($s))->assertSessionHasNoErrors();
+    $note = BusinessRecord::query()->where('module', 'credit-notes')->sole();
+    $this->get(route('workspace.edit', ['credit-notes', $note->id]))->assertSessionHasErrors('record');
+    $this->put(route('workspace.update', ['credit-notes', $note->id]), [
+        'name' => 'Changed credit', 'party_id' => $s['party']->id, 'quantity' => 1, 'rate' => 1,
+        'record_date' => today()->toDateString(), 'status' => 'posted',
+    ])->assertSessionHasErrors('record');
+    $this->delete(route('workspace.destroy', ['credit-notes', $note->id]))->assertSessionHasErrors('record');
+    expect($note->fresh()->total_paise)->toBe(25000);
+    expect($note->fresh()->deleted_at)->toBeNull();
+    expect($s['sale']->fresh()->returned_paise)->toBe(25000);
+    $this->get(route('workspace.show', ['credit-notes', $note->id]))->assertOk()->assertSee('CREDIT NOTE');
+});
+
+test('credit notes can be searched by invoice party or return and still display existing manual notes', function () {
+    $s = salesReturnScenario();
+    $input = salesReturnInput($s);
+    $input['notes'] = '<script>alert("credit note")</script>';
+    $this->actingAs($s['admin'])->post(route('sales-returns.store'), $input)->assertSessionHasNoErrors();
+    $return = PurchaseDocument::query()->where('module', 'sales-return')->sole();
+    $note = $return->creditNote;
+    $manual = BusinessRecord::factory()->posted()->create(['module' => 'credit-notes', 'name' => 'Existing manual credit', 'created_by' => $s['seller']->id, 'updated_by' => $s['seller']->id, 'party_id' => $s['party']->id]);
+    foreach ([$s['sale']->number, $s['party']->name, $return->number] as $search) {
+        $this->get(route('credit-notes.index', ['search' => $search, 'per_page' => 25, 'sort' => 'total_paise']))->assertOk()->assertSee($note->name);
+    }
+    $this->get(route('credit-notes.index', ['search' => 'unmatched']))->assertOk()->assertDontSee($note->name);
+    $this->get(route('workspace.index', 'credit-notes'))->assertOk()->assertSee($manual->name)->assertSee($note->name);
+    $this->get(route('credit-notes.show', $manual->id))->assertOk()->assertSee($manual->name);
+    $this->get(route('credit-notes.show', $note->id))->assertOk()->assertSee($input['notes'])->assertDontSee($input['notes'], false);
+    $this->getJson(route('credit-notes.index', ['sort' => 'name desc; drop table invoices']))->assertUnprocessable()->assertJsonValidationErrors('sort');
+});
+
+test('backfilling existing sales returns creates each missing note once and preserves balances and stock', function () {
+    $s = salesReturnScenario();
+    $this->actingAs($s['seller'])->post(route('sales-returns.store'), salesReturnInput($s))->assertSessionHasNoErrors();
+    $return = PurchaseDocument::query()->where('module', 'sales-return')->sole();
+    $oldNote = $return->creditNote;
+    $return->update(['credit_note_id' => null]);
+    $oldNote->forceDelete();
+    $movementCount = DB::table('stock_movements')->count();
+    $revision = $s['sale']->fresh()->revision;
+
+    $this->artisan('credit-notes:backfill-sales-returns')->assertSuccessful()->expectsOutputToContain('1 sales return(s)');
+    $this->artisan('credit-notes:backfill-sales-returns')->assertSuccessful()->expectsOutputToContain('0 sales return(s)');
+    $return->refresh();
+    expect($return->creditNote->total_paise)->toBe(25000);
+    expect($s['sale']->fresh()->returned_paise)->toBe(25000);
+    expect($s['sale']->fresh()->revision)->toBe($revision);
+    expect(DB::table('stock_movements')->count())->toBe($movementCount);
+    expect($s['units'][0]->fresh()->holder_party_id)->toBe($s['self']->id);
+    expect(BusinessRecord::query()->where('module', 'credit-notes')->count())->toBe(1);
+});
+
+test('return credit notes are not counted as a second financial entry in transaction reports', function () {
+    $s = salesReturnScenario();
+    $this->actingAs($s['admin'])->post(route('sales-returns.store'), salesReturnInput($s))->assertSessionHasNoErrors();
+    $note = BusinessRecord::query()->where('module', 'credit-notes')->sole();
+    $this->get(route('workspace.index', 'all-transactions'))->assertOk()->assertViewHas('total', 112500)->assertDontSee($note->name);
+    expect($s['sale']->fresh()->outstanding())->toBe(25000);
+});

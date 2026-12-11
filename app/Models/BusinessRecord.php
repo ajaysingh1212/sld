@@ -99,6 +99,12 @@ class BusinessRecord extends Model
         return $this->belongsTo(self::class, 'party_id');
     }
 
+    /** @return HasOne<PurchaseDocument, $this> */
+    public function salesReturn(): HasOne
+    {
+        return $this->hasOne(PurchaseDocument::class, 'credit_note_id')->where('module', 'sales-return')->where('status', 'posted');
+    }
+
     /** @return HasOne<Party, $this> */
     public function partyProfile(): HasOne
     {

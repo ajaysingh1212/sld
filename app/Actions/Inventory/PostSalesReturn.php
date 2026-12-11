@@ -30,7 +30,9 @@ class PostSalesReturn
                 abort_unless($previous->module === 'sales-return' && $previous->invoice_id === $invoice->id
                     && (int) ($previous->data['posted_by'] ?? 0) === $actor->id, 403);
 
-                return $previous;
+                app(PostSalesReturnCreditNote::class)->execute($actor, $previous);
+
+                return $previous->refresh();
             }
             if ($invoice->party_id !== (int) $data['party_id']) {
                 throw ValidationException::withMessages(['invoice_id' => 'Choose a sales invoice belonging to the selected party.']);
@@ -128,6 +130,8 @@ class PostSalesReturn
             $document->update(['total_paise' => $totals['total_paise'], 'data' => $totals + ['lines' => $entries,
                 'notes' => $data['notes'] ?? null, 'reference' => $data['reference'] ?? null,
                 'posted_by' => $actor->id, 'posted_by_name' => $actor->name]]);
+            app(PostSalesReturnCreditNote::class)->execute($actor, $document);
+            $document->refresh();
             $invoice->increment('returned_paise', $totals['total_paise']);
             $invoice->increment('revision');
             Activity::record($actor, 'Sales return posted', $document, null, ['invoice_id' => $invoice->id, 'credit_paise' => $totals['total_paise'], 'lines' => $entries]);

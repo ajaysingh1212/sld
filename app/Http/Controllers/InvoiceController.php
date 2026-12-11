@@ -96,7 +96,7 @@ class InvoiceController extends Controller
     public function show(Request $request, string $module, int $record): View
     {
         abort_unless($request->user()->hasModulePermission($module, 'view'), 403);
-        $invoice = Invoice::query()->visibleTo($request->user())->where('kind', $module === 'sales-invoice' ? 'sale' : 'purchase')->findOrFail($record)->load(['party', 'creator', 'lines.record.stockMovements.unit', 'payments.bank.record', 'payments.creator', 'sourceDocument', 'returns.creator', 'salesReturns.creator']);
+        $invoice = Invoice::query()->visibleTo($request->user())->where('kind', $module === 'sales-invoice' ? 'sale' : 'purchase')->findOrFail($record)->load(['party', 'creator', 'lines.record.stockMovements.unit', 'payments.bank.record', 'payments.creator', 'sourceDocument', 'returns.creator', 'salesReturns.creator', 'salesReturns.creditNote']);
 
         return view('invoices.show', ['title' => $invoice->number, 'module' => $module, 'invoice' => $invoice]);
     }

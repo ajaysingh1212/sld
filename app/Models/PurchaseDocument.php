@@ -32,6 +32,12 @@ class PurchaseDocument extends Model
         return $user->isAdministrator() ? $query : $query->where(fn (Builder $q) => $q->where('created_by', $user->id)->orWhereIn('user_group_id', $user->groups()->select('user_groups.id')));
     }
 
+    /** @return BelongsTo<BusinessRecord, $this> */
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(BusinessRecord::class, 'credit_note_id');
+    }
+
     /** @return BelongsTo<Invoice, $this> */
     public function invoice(): BelongsTo
     {

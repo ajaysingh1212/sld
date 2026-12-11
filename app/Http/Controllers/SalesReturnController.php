@@ -27,7 +27,7 @@ class SalesReturnController extends Controller
         }
         $filters = DataTable::filters($request, ['document_date', 'number', 'total_paise'], 'document_date', 'desc');
         $dates = $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from']]);
-        $query = PurchaseDocument::query()->visibleTo($request->user())->where('module', 'sales-return')->with(['party', 'invoice', 'creator']);
+        $query = PurchaseDocument::query()->visibleTo($request->user())->where('module', 'sales-return')->with(['party', 'invoice', 'creator', 'creditNote']);
         $query->when($dates['from'] ?? null, fn ($q, $date) => $q->whereDate('document_date', '>=', $date))
             ->when($dates['to'] ?? null, fn ($q, $date) => $q->whereDate('document_date', '<=', $date));
         if ($filters['search']) {
@@ -79,7 +79,7 @@ class SalesReturnController extends Controller
         $destination = $request->user()->hasModulePermission('sales-return', 'view')
             ? redirect()->route('sales-returns.show', $document->id) : redirect()->route('sales-returns.create');
 
-        return $destination->with('success', 'Sales return posted. Selected serials are back in the original seller stock and invoice credit is applied.');
+        return $destination->with('success', 'Sales return and credit note posted. Selected serials are back in the original seller stock and invoice credit is applied.');
     }
 
     public function entry(Request $request, int $record): RedirectResponse
@@ -96,7 +96,7 @@ class SalesReturnController extends Controller
     public function show(Request $request, int $document): View
     {
         abort_unless($request->user()->hasModulePermission('sales-return', 'view'), 403);
-        $document = PurchaseDocument::query()->visibleTo($request->user())->where('module', 'sales-return')->with(['party.partyProfile', 'invoice', 'creator'])->findOrFail($document);
+        $document = PurchaseDocument::query()->visibleTo($request->user())->where('module', 'sales-return')->with(['party.partyProfile', 'invoice', 'creator', 'creditNote'])->findOrFail($document);
 
         return view('sales-returns.show', ['title' => $document->number, 'document' => $document]);
     }

@@ -4,6 +4,7 @@ use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActivationController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\CompanyProfileController;
+use App\Http\Controllers\CreditNoteController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ItemController;
@@ -79,6 +80,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('workspace/'.$draftModule.'/create', [PurchaseDocumentController::class, 'create'])->defaults('module', $draftModule);
         Route::post('workspace/'.$draftModule, [PurchaseDocumentController::class, 'store'])->defaults('module', $draftModule);
     }
+    Route::get('credit-notes', [CreditNoteController::class, 'index'])->name('credit-notes.index');
+    Route::get('credit-notes/{record}', [CreditNoteController::class, 'show'])->whereNumber('record')->name('credit-notes.show');
+    Route::get('workspace/credit-notes', [CreditNoteController::class, 'index']);
+    Route::get('workspace/credit-notes/{record}', [CreditNoteController::class, 'show'])->whereNumber('record');
+
     Route::prefix('sales-returns')->name('sales-returns.')->group(function (): void {
         Route::get('/', [SalesReturnController::class, 'index'])->name('index');
         Route::get('/create', [SalesReturnController::class, 'create'])->name('create');

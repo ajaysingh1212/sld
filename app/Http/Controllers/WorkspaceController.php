@@ -73,7 +73,7 @@ class WorkspaceController extends Controller
         $report = ModuleCatalog::isReport($module);
         $query = BusinessRecord::query()->visibleTo($user);
         if ($report) {
-            $query->where('status', 'posted')->whereIn('module', $this->reportSources($module));
+            $query->where('status', 'posted')->whereIn('module', $this->reportSources($module))->whereDoesntHave('salesReturn');
         } else {
             $query->where('module', $module);
         }
@@ -134,7 +134,12 @@ class WorkspaceController extends Controller
     {
         $this->authorizeAction($request, $module, 'edit');
 
-        return $this->form($request, $module, $this->findRecord($request, $module, $record));
+        $entry = $this->findRecord($request, $module, $record);
+        if ($entry->salesReturn()->exists()) {
+            throw ValidationException::withMessages(['record' => 'Credit notes linked to posted sales returns are retained with their original amount.']);
+        }
+
+        return $this->form($request, $module, $entry);
     }
 
     public function store(Request $request, string $module): RedirectResponse
@@ -158,6 +163,9 @@ class WorkspaceController extends Controller
         $this->authorizeAction($request, $module, 'delete');
         DB::transaction(function () use ($request, $module, $record): void {
             $entry = $this->findRecord($request, $module, $record, true);
+            if ($entry->salesReturn()->exists()) {
+                throw ValidationException::withMessages(['record' => 'Credit notes linked to posted sales returns cannot be deleted.']);
+            }
             if (InvoiceLine::query()->where('business_record_id', $entry->id)->exists() || InvoicePayment::query()->where('business_record_id', $entry->id)->exists()) {
                 throw ValidationException::withMessages(['record' => 'Posted invoices and payment allocations are retained for the ledger.']);
             }
@@ -230,6 +238,9 @@ class WorkspaceController extends Controller
         ]);
         DB::transaction(function () use ($request, $module, $id, $data): void {
             $entry = $id ? $this->findRecord($request, $module, $id, true) : new BusinessRecord;
+            if ($entry->exists && $entry->salesReturn()->exists()) {
+                throw ValidationException::withMessages(['record' => 'Credit notes linked to posted sales returns are retained with their original amount.']);
+            }
             if ($entry->exists && (InvoiceLine::query()->where('business_record_id', $entry->id)->exists() || InvoicePayment::query()->where('business_record_id', $entry->id)->exists())) {
                 throw ValidationException::withMessages(['record' => 'Posted invoices and payment allocations cannot be edited.']);
             }
