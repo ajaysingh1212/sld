@@ -6,6 +6,7 @@ use Database\Factories\InvoiceLineFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class InvoiceLine extends Model
 {
@@ -13,6 +14,12 @@ class InvoiceLine extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    /** @return BelongsToMany<StockUnit, $this> */
+    public function soldUnits(): BelongsToMany
+    {
+        return $this->belongsToMany(StockUnit::class, 'invoice_stock_allocations')->wherePivot('active', true);
+    }
 
     /** @return BelongsTo<Invoice, $this> */
     public function invoice(): BelongsTo

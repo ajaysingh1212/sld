@@ -3,20 +3,37 @@
 namespace App\Models;
 
 use App\Enums\ItemType;
+use Carbon\CarbonInterface;
 use Database\Factories\StockUnitFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** @property ItemType $item_type */
+/** @property ItemType $item_type
+ * @property CarbonInterface $received_on
+ */
 class StockUnit extends Model
 {
     /** @use HasFactory<StockUnitFactory> */
     use HasFactory;
 
     protected $guarded = [];
+
+    /** @return HasOne<Activation, $this> */
+    public function activationClaim(): HasOne
+    {
+        return $this->hasOne(Activation::class, 'claimed_stock_unit_id');
+    }
+
+    /** @param Builder<StockUnit> $query
+     * @return Builder<StockUnit> */
+    public function scopeAvailable(Builder $query): Builder
+    {
+        return $query->where('status', 'in_stock')->whereDoesntHave('activationClaim');
+    }
 
     /** @param Builder<StockUnit> $query
      * @return Builder<StockUnit>

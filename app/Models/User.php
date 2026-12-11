@@ -59,7 +59,8 @@ class User extends Authenticatable
         if ($this->isSuperAdmin() && static::query()->whereHas('role', fn ($query) => $query->where('system_key', 'super-admin'))->count() <= 1) {
             throw ValidationException::withMessages(['password' => 'The last super admin account cannot be deleted.']);
         }
-        if (BusinessRecord::withTrashed()->where(fn ($query) => $query->where('created_by', $this->id)->orWhere('updated_by', $this->id))->exists()) {
+        if (Activation::query()->where(fn ($query) => $query->where('created_by', $this->id)->orWhere('updated_by', $this->id)->orWhere('reviewed_by', $this->id))->exists()
+            || BusinessRecord::withTrashed()->where(fn ($query) => $query->where('created_by', $this->id)->orWhere('updated_by', $this->id))->exists()) {
             throw ValidationException::withMessages(['password' => 'This account has business history and cannot be deleted.']);
         }
     }
@@ -142,8 +143,16 @@ class User extends Authenticatable
         return in_array($action, $actions, true);
     }
 
+    public function canRequestActivation(): bool
+    {
+        return $this->isAdministrator() || Party::query()->where('user_id', $this->id)->whereHas('record')->exists();
+    }
+
     public function canAccessModule(string $module): bool
     {
+        if ($module === 'activation' && $this->canRequestActivation()) {
+            return true;
+        }
         foreach (['view', 'create', 'edit', 'delete'] as $action) {
             if ($this->hasModulePermission($module, $action)) {
                 return true;

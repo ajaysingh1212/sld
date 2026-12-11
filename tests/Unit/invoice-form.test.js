@@ -64,3 +64,51 @@ test('returns require matching quantities and use the original discounted credit
  let prevented=false; editor.lines[0].quantity=2; editor.submit({preventDefault(){prevented=true;}});
  assert.equal(prevented,true); assert.equal(editor.saving,false);
 });
+
+
+test('sales serial selection never exceeds quantity or repeats another lines serial', () => {
+    const editor = createInvoiceEditor({ sale: true, items: { 1: { stock: { electric: 5 } } } });
+    const row = editor.lines[0]; row.item_id = 1; row.item_type = 'electric'; row.quantity = 2;
+    editor.toggleSerial(row, { id: 1 }, true); editor.toggleSerial(row, { id: 2 }, true); editor.toggleSerial(row, { id: 3 }, true);
+    assert.deepEqual(row.stock_unit_ids, ['1', '2']);
+    assert.equal(editor.serialDisabled(row, { id: 3 }), true);
+    editor.addLine(); const second = editor.lines[1]; second.item_id = 1; second.item_type = 'electric';
+    assert.equal(editor.serialDisabled(second, { id: 1 }), true);
+    editor.toggleSerial(second, { id: 1 }, true); assert.deepEqual(second.stock_unit_ids, []);
+    assert.equal(editor.available(second), 3);
+    row.quantity = 1; editor.resize(row); assert.deepEqual(row.stock_unit_ids, ['1']);
+    editor.toggleSerial(row, { id: 1 }, false); assert.deepEqual(row.stock_unit_ids, []);
+});
+
+test('downstream serials stay selected when quantity is reduced and UI metadata is never posted', () => {
+    const editor = createInvoiceEditor({ sale: true, items: {}, lines: [{ id: 4, quantity: 2, stock_unit_ids: [1, 2], locked_ids: [2] }] });
+    const row = editor.lines[0]; row.quantity = 1; editor.resize(row);
+    assert.deepEqual(row.stock_unit_ids, ['2']);
+    editor.toggleSerial(row, { id: 2 }, false); assert.deepEqual(row.stock_unit_ids, ['2']);
+    assert.equal('locked_ids' in editor.payload[0], false);
+    assert.equal('options' in editor.payload[0], false);
+});
+
+test('only the most recent serial search response updates options and edit requests carry the invoice context', async context => {
+    const editor = createInvoiceEditor({ sale: true, invoiceId: 42, items: {}, serialEndpoint: '/serials/__ITEM__' });
+    const row = editor.lines[0]; row.item_id = 1; row.item_type = 'electric';
+    let finish, firstUrl;
+    context.mock.method(globalThis, 'fetch', async url => {
+        if (url.includes('search=old')) { firstUrl = url; return new Promise(resolve => { finish = () => resolve({ ok: true, json: async () => [{ id: 1 }] }); }); }
+        return { ok: true, json: async () => [{ id: 2 }] };
+    });
+    row.search = 'old'; const first = editor.loadSerials(row);
+    row.search = 'new'; await editor.loadSerials(row); finish(); await first;
+    assert.deepEqual(row.options, [{ id: 2 }]);
+    assert.match(firstUrl, /invoice_id=42/);
+    assert.equal(row.loading, false);
+});
+
+test('searchable dropdowns search labels and option groups without hiding disabled choices or treating markup as code', async () => {
+    const { matchingOptions } = await import('../../resources/js/searchable-select.js');
+    const options = [{ label: 'Device A · Qty: 10', group: 'Electric' }, { label: '<script>Device B</script>', disabled: true }, { label: 'Hidden device', hidden: true }];
+    assert.deepEqual(matchingOptions(options, '  ELECTRIC '), [options[0]]);
+    assert.deepEqual(matchingOptions(options, 'qty: 10'), [options[0]]);
+    assert.deepEqual(matchingOptions(options, 'device b'), [options[1]]);
+    assert.deepEqual(matchingOptions(options, 'missing'), []);
+});

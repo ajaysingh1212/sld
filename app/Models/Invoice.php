@@ -47,6 +47,12 @@ class Invoice extends Model
         return $this->hasMany(PurchaseDocument::class)->where('module', 'purchase-return')->where('status', 'posted');
     }
 
+    /** @return HasMany<PurchaseDocument, $this> */
+    public function salesReturns(): HasMany
+    {
+        return $this->hasMany(PurchaseDocument::class)->where('module', 'sales-return')->where('status', 'posted');
+    }
+
     public function outstanding(): int
     {
         return $this->total_paise - $this->paid_paise - $this->returned_paise;
@@ -54,7 +60,7 @@ class Invoice extends Model
 
     public function paymentStatus(): string
     {
-        return $this->outstanding() < 0 ? 'Supplier credit' : ($this->outstanding() === 0 ? 'Settled' : ($this->paid_paise >= $this->total_paise ? 'Paid' : ($this->paid_paise > 0 ? 'Partially paid' : 'Unpaid')));
+        return $this->outstanding() < 0 ? ($this->kind === 'sale' ? 'Customer credit' : 'Supplier credit') : ($this->outstanding() === 0 ? 'Settled' : ($this->paid_paise >= $this->total_paise ? 'Paid' : ($this->paid_paise > 0 ? 'Partially paid' : 'Unpaid')));
     }
 
     /** @return BelongsTo<BusinessRecord, $this> */
@@ -72,7 +78,7 @@ class Invoice extends Model
     /** @return HasMany<InvoiceLine, $this> */
     public function lines(): HasMany
     {
-        return $this->hasMany(InvoiceLine::class);
+        return $this->hasMany(InvoiceLine::class)->where('quantity', '>', 0);
     }
 
     /** @return HasMany<InvoicePayment, $this> */

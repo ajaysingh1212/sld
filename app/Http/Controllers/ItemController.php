@@ -77,7 +77,7 @@ class ItemController extends Controller
         abort_unless($request->user()->hasModulePermission($data['context'], 'create') || $request->user()->hasModulePermission($data['context'], 'edit'), 403);
         $entry = $this->findRecord($request, $record);
         $status = $data['context'] === 'sales-return' ? 'out' : 'in_stock';
-        $units = $entry->stockUnits()->where('status', $status)
+        $units = $entry->stockUnits()->heldBy($request->user())->where('status', $status)->whereDoesntHave('activationClaim')
             ->when($data['context'] === 'sales-return', fn (Builder $query) => $query->whereHas('movements', fn (Builder $movements) => $movements->whereHas('record', fn (Builder $records) => $records->where('module', 'sales-invoice'))))
             ->when($data['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query->where('serial_number', 'like', '%'.$search.'%')->orWhere('rto_serial_number', 'like', '%'.$search.'%')))
             ->orderBy('serial_number')->limit(500)->get(['id', 'item_type', 'serial_number', 'rto_serial_number']);

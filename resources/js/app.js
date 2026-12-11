@@ -1,3 +1,6 @@
+import { createSalesReturnEditor } from './sales-return-form.js';
+import { createActivationWizard } from './activation-form.js';
+import { installSearchableSelects } from './searchable-select.js';
 import { createPermissionMatrix } from './permissions.js';
 import { createPartyWizard } from './party-form.js';
 import { createItemWizard, createStockEntry } from './item-form.js';
@@ -23,6 +26,8 @@ function applyTypography({ fontSize, fontFamily }) {
 document.addEventListener('panel-typography-changed', event => applyTypography(event.detail));
 
 document.addEventListener('alpine:init', () => {
+    window.Alpine.data('salesReturnEditor', createSalesReturnEditor);
+    window.Alpine.data('activationWizard', createActivationWizard);
     window.Alpine.data('partyWizard', createPartyWizard);
     window.Alpine.data('itemWizard', createItemWizard);
     window.Alpine.data('invoiceEditor', createInvoiceEditor);
@@ -58,3 +63,5 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 });
+
+installSearchableSelects();

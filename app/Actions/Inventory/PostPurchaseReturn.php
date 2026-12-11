@@ -42,7 +42,7 @@ class PostPurchaseReturn
                 if (! $line || count($ids) !== (int) $entry['quantity'] || isset($seen[$line->id])) {
                     throw ValidationException::withMessages(['lines' => 'Choose each invoice line once and select exactly the requested return quantity.']);
                 } $seen[$line->id] = true;
-                $units = StockUnit::query()->where('source_record_id', $line->business_record_id)->where('status', 'in_stock')->where('holder_party_id', $holder)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+                $units = StockUnit::query()->where('source_record_id', $line->business_record_id)->available()->where('holder_party_id', $holder)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
                 if ($units->count() !== count($ids)) {
                     throw ValidationException::withMessages(['lines' => 'Some selected serials were sold, returned or are no longer in your stock.']);
                 }
@@ -51,7 +51,7 @@ class PostPurchaseReturn
                 $record = BusinessRecord::query()->create(['module' => 'purchase-return', 'name' => $number.' ? '.$line->item_name, 'reference' => $number, 'record_date' => $data['return_date'], 'created_by' => $actor->id, 'updated_by' => $actor->id, 'user_group_id' => $invoice->user_group_id, 'status' => 'posted', 'party_id' => $invoice->party_id, 'item_id' => $line->item_id, 'quantity' => count($ids), 'rate_paise' => intdiv($amount, count($ids)), 'total_paise' => $amount]);
                 $serials = [];
                 foreach ($units as $unit) {
-                    if ($unit->movements()->whereDate('movement_date', '>', $data['return_date'])->exists()) {
+                    if ($unit->activationClaim()->lockForUpdate()->first() !== null || $unit->movements()->whereDate('movement_date', '>', $data['return_date'])->exists()) {
                         throw ValidationException::withMessages(['return_date' => 'Return cannot be dated before the latest serial movement.']);
                     }
                     StockMovement::query()->create(['business_record_id' => $record->id, 'stock_unit_id' => $unit->id, 'direction' => -1, 'holder_party_id' => $holder, 'cost_paise' => $unit->cost_paise, 'movement_date' => $data['return_date']]);

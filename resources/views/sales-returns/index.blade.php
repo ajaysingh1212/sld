@@ -1,0 +1,11 @@
+<x-layouts::app :title="$title">
+    <div class="page-heading"><div><div class="eyebrow">SALES / RETURN REGISTER</div><h1>Sales returns<span class="heading-dot">.</span></h1><p class="muted">Invoice-linked customer credits with a complete serial trail.</p></div>@if(auth()->user()->hasModulePermission('sales-return','create'))<x-action-icon action="create" label="Create sales return" :href="route('sales-returns.create')" />@endif</div>
+    <section class="card datatable-card">
+        <x-datatable-controls :action="route('sales-returns.index')" :filters="$filters" placeholder="Search return, invoice or party…"><input type="date" name="from" value="{{ request('from') }}" aria-label="Returns from" /><input type="date" name="to" value="{{ request('to') }}" aria-label="Returns until" /></x-datatable-controls>
+        <div class="table-wrap"><table class="sld-datatable"><thead><tr><x-datatable-heading column="document_date" :filters="$filters">RETURN DATE</x-datatable-heading><x-datatable-heading column="number" :filters="$filters">RETURN / ORIGINAL INVOICE</x-datatable-heading><th>PARTY</th><th>UNITS RETURNED</th><x-datatable-heading column="total_paise" :filters="$filters">CUSTOMER CREDIT</x-datatable-heading><th>ACTION</th></tr></thead><tbody>
+            @forelse($documents as $document)<tr><td>{{ $document->document_date->format('d M Y') }}<small class="table-subtext">{{ $document->data['posted_by_name'] ?? $document->creator->name }}</small></td><td><strong>{{ $document->number }}</strong><small class="table-subtext">{{ $document->invoice->number }}</small></td><td>{{ $document->party->name }}</td><td>{{ collect($document->data['lines'])->sum('quantity') }}</td><td><strong>&#8377; {{ number_format($document->total_paise/100,2) }}</strong><small class="table-subtext">Posted credit</small></td><td><x-action-icon action="view" label="View sales return" :href="route('sales-returns.show',$document->id)" /></td></tr>
+            @empty<tr><td colspan="6"><div class="empty-state"><x-sld-icon name="box" /><strong>No sales returns yet</strong><p>Create a return against an original sales invoice to bring devices back into stock.</p></div></td></tr>@endforelse
+        </tbody></table></div>
+        <x-datatable-footer :paginator="$documents" />
+    </section>
+</x-layouts::app>

@@ -1,0 +1,66 @@
+<x-layouts::app :title="$title">
+    @php
+        $editing = $activation !== null; $admin = auth()->user()->isAdministrator();
+        $initialStep = $errors->keys() ? (collect($errors->keys())->contains(fn($key) => str_starts_with($key, 'documents')) ? 3 : (collect($errors->keys())->contains(fn($key) => in_array($key, ['customer_name','customer_phone','vehicle_registration','district','city','state','full_address','pincode'])) ? 2 : 1)) : 1;
+        $device = $editing ? $activation->device_snapshot + ['id' => $activation->stock_unit_id, 'item_name' => $activation->device_snapshot['name'], 'type' => ucfirst($activation->device_snapshot['type'])] : null;
+        $config = ['admin'=>$admin, 'editing'=>$editing, 'step'=>$initialStep, 'role'=>old('role_id', $activation?->role_id), 'party'=>old('party_id', $editing ? $activation->party_id : $selfParty?->business_record_id), 'serial'=>old('stock_unit_id', $activation?->stock_unit_id), 'date'=>old('activation_date', $activation?->activation_date->toDateString() ?? today()->toDateString()), 'district'=>old('district', $activation?->district), 'city'=>old('city', $activation?->city), 'cities'=>$cities, 'customerName'=>old('customer_name', $activation?->customer_name), 'vehicle'=>old('vehicle_registration', $activation?->vehicle_registration), 'device'=>$device, 'partiesEndpoint'=>route('activations.parties'), 'serialsEndpoint'=>route('activations.serials'), 'citiesEndpoint'=>route('activations.cities')];
+    @endphp
+    <div class="page-heading"><div><div class="eyebrow">ACTIVATION / DEVICE LIFECYCLE</div><h1>{{ $title }}<span class="heading-dot">.</span></h1><p class="muted">A verified device. A clear history. A complete fitting certificate.</p></div><a class="button secondary" href="{{ route('activations.index') }}">Activation register</a></div>
+    <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route('activations.update', $activation->id) : route('activations.store') }}" class="activation-workspace" x-data="activationWizard({{ Js::from($config) }})" @submit="submit($event)" novalidate>
+        @csrf @if($editing) @method('PUT') @endif
+        <input type="hidden" name="submission_token" value="{{ $token }}" />@if($editing)<input type="hidden" name="revision" value="{{ old('revision', $activation->revision) }}" />@endif
+        <aside class="activation-guide card">
+            <span class="activation-emblem"><x-sld-icon name="shield" /></span><span class="eyebrow">CONNECTED & ACCOUNTABLE</span><h2>{{ $editing ? 'Keep every detail accurate.' : 'From stock to service.' }}</h2>
+            <p class="muted">{{ $admin ? 'You are managing activation for the selected party.' : 'Your request will be reviewed by an administrator.' }}</p>
+            <nav class="activation-steps" aria-label="Activation steps">
+                @foreach([1=>['Device & fitting','Verify the stock owner'],2=>['Customer & vehicle','Capture the fitting details'],3=>['Documents & review','Complete the activation record']] as $number=>$copy)
+                <button type="button" @click="goTo({{ $number }})" :class="{active: step === {{ $number }}, complete: step > {{ $number }}}" :aria-current="step === {{ $number }} ? 'step' : null"><span>{{ str_pad((string)$number, 2, '0', STR_PAD_LEFT) }}</span><div><strong>{{ $copy[0] }}</strong><small>{{ $copy[1] }}</small></div><x-sld-icon name="chevron" /></button>
+                @endforeach
+            </nav>
+            <div class="activation-validity"><small>VALIDITY WINDOW</small><strong>365 days</strong><span>Calculated from the fitting date, including after a date revision.</span></div>
+        </aside>
+        <div class="activation-main">
+            <div class="activation-mode {{ $admin ? 'administrator' : '' }}"><x-sld-icon name="shield" /><div><strong>{{ $editing ? 'Administrator revision' : ($admin ? 'Direct activation' : 'Approval required') }}</strong><p>{{ $editing ? 'The party and device stay linked to this record. Changing the fitting date updates its expiry.' : ($admin ? 'Saving activates the selected device and issues its certificate.' : 'Saving reserves your serial and sends a Pending request. Stock is issued after approval.') }}</p></div></div>
+            <section class="card form-card" data-activation-step="1" x-show="step === 1">
+                <div class="section-heading"><span class="section-number">01</span><div><h2>Device & fitting</h2><p class="muted">Select the serial from the correct party stock.</p></div></div>
+                @if($editing)
+                    <div class="activation-owner"><span class="workspace-avatar">{{ mb_substr($activation->dealer_snapshot['name'],0,1) }}</span><div><strong>{{ $activation->dealer_snapshot['name'] }}</strong><small>{{ $activation->dealer_snapshot['role'] }} · {{ $activation->number }}</small></div><span class="status {{ $activation->status === 'active' ? 'posted' : 'draft' }}">{{ ucfirst($activation->status) }}</span></div>
+                @elseif($admin)
+                    <div class="form-grid"><label class="form-field"><span>Role <b>*</b></span><select name="role_id" x-model="role" @change="loadParties()" required><option value="">Choose role</option>@foreach($roles as $role)<option value="{{ $role->id }}">{{ $role->name }}</option>@endforeach</select></label>
+                    <label class="form-field"><span>Party <b>*</b></span><select name="party_id" x-model="party" @change="loadSerials()" :disabled="!role || loadingParties" required><option value="">Choose party</option><template x-for="partyOption in parties" :key="partyOption.id"><option :value="String(partyOption.id)" x-text="partyOption.name"></option></template></select><small x-show="loadingParties" role="status">Loading role parties...</small><small class="field-error" x-text="partyError"></small><small x-show="role && !loadingParties && !partyError && !parties.length">This role has no linked parties.</small></label></div>
+                @else
+                    <div class="activation-owner"><span class="workspace-avatar">{{ mb_substr($selfParty->name,0,1) }}</span><div><small>ACTIVATING FROM YOUR STOCK</small><strong>{{ $selfParty->name }}</strong><small>{{ auth()->user()->role?->name }} · {{ auth()->user()->name }}</small></div><x-sld-icon name="shield" /></div>
+                @endif
+                @unless($editing)
+                    <div class="activation-stock-tools"><label class="form-field"><span>Search device or serial</span><input type="search" x-model="search" @input.debounce.300ms="loadSerials(false)" :disabled="admin && !party" placeholder="Item name, device serial or RTO serial" /></label><span><strong x-text="stockCount"></strong> available serials</span></div>
+                    <label class="form-field"><span>Item & serial number <b>*</b></span><select name="stock_unit_id" x-model="serial" @change="verifySerial()" :disabled="(admin && !party) || loadingSerials" required><option value="">Select an available device</option><template x-for="option in serialOptions" :key="option.id"><option :value="String(option.id)" x-text="serialLabel(option)"></option></template></select></label>
+                    <p class="muted" x-show="loadingSerials || checkingSerial" role="status">Checking available stock and serial ownership...</p>
+                    <p class="field-error" x-show="serialError"><span x-text="serialError"></span> <button type="button" @click="loadSerials(false)">Retry</button></p>
+                @endunless
+                <div class="activation-device" x-show="device"><span class="activation-device-icon"><x-sld-icon name="box" /></span><div><small x-text="device?.type"></small><h3 x-text="device?.item_name"></h3><dl><div><dt>Device serial</dt><dd x-text="device?.serial_number"></dd></div><div x-show="device?.rto_serial_number"><dt>RTO serial</dt><dd x-text="device?.rto_serial_number"></dd></div></dl></div><span class="status posted" x-show="serialVerified">{{ $editing ? 'Linked device' : 'Ownership verified' }}</span></div>
+                <div class="form-grid activation-date-fields"><label class="form-field"><span>Activation / fitting date <b>*</b></span><input type="date" name="activation_date" x-model="activationDate" required /></label><label class="form-field"><span>Expiry date · automatic</span><input type="date" :value="expiry" readonly tabindex="-1" /><small>Fitting date + 365 days.</small></label></div>
+            </section>
+            <section class="card form-card" data-activation-step="2" x-show="step === 2" x-cloak>
+                <div class="section-heading"><span class="section-number">02</span><div><h2>Customer & vehicle</h2><p class="muted">These details appear on the fitting certificate.</p></div></div>
+                <div class="form-grid">
+                    <x-party-field name="customer_name" label="Customer name" :value="$activation?->customer_name" x-model="customerName" maxlength="180" required />
+                    <x-party-field name="customer_phone" label="Phone number" type="tel" :value="$activation?->customer_phone" pattern="(\+91)?[0-9]{10}" maxlength="13" placeholder="10 digits or +91 followed by 10 digits" required />
+                    <x-party-field name="vehicle_registration" label="Vehicle registration number" :value="$activation?->vehicle_registration" x-model="vehicle" @input="vehicle = $event.target.value.toUpperCase().replace(/\s/g,'')" maxlength="20" placeholder="BR01AB1234" required />
+                    <label class="form-field"><span>State <b>*</b></span><select name="state" required><option value="Bihar">Bihar</option></select></label>
+                    <label class="form-field"><span>District <b>*</b></span><select name="district" x-model="district" @change="loadCities()" required><option value="">Select district</option>@foreach($districts as $district)<option value="{{ $district }}">{{ $district }}</option>@endforeach</select></label>
+                    <label class="form-field"><span>City / town <b>*</b></span><select name="city" x-model="city" :disabled="!district || loadingCities" required><option value="">Select city</option><template x-for="place in cities" :key="place"><option :value="place" x-text="place"></option></template></select><small x-show="loadingCities" role="status">Loading cities...</small><small class="field-error" x-text="cityError"></small></label>
+                    <x-party-field name="pincode" label="PIN code" :value="$activation?->pincode" inputmode="numeric" pattern="8[0-9]{5}" maxlength="6" />
+                    <label class="form-field full-field"><span>Full address <b>*</b></span><textarea name="full_address" rows="4" maxlength="2000" required>{{ old('full_address', $activation?->full_address) }}</textarea></label>
+                </div>
+            </section>
+            <section class="card form-card" data-activation-step="3" x-show="step === 3" x-cloak>
+                <div class="section-heading"><span class="section-number">03</span><div><h2>Documents & final review</h2><p class="muted">Upload a clear vehicle RC. Other supporting documents are optional.</p></div></div>
+                <div class="activation-document-grid">@foreach(\App\Models\Activation::DOCUMENTS as $key=>$label)<label class="activation-document {{ $key === 'rc' ? 'required-document' : '' }}"><span class="activation-document-icon"><x-sld-icon name="file" /></span><span><strong>{{ $label }} @if($key==='rc')<b>* Required</b>@else<small>Optional</small>@endif</strong><small>PDF, JPG, PNG or WebP · up to 10 MB</small></span><input type="file" name="documents[{{ $key }}]" accept=".pdf,.jpg,.jpeg,.png,.webp" @required($key==='rc' && empty($activation?->documents['rc'])) />@if(isset($activation?->documents[$key]))<a href="{{ route('activations.document', [$activation->id, $key]) }}">{{ $activation->documents[$key]['name'] }}</a><small>Upload a replacement only if needed.</small>@endif</label>@endforeach</div>
+                <label class="form-field"><span>Fitting notes</span><textarea name="notes" rows="3" maxlength="3000">{{ old('notes', $activation?->notes) }}</textarea></label>
+                <div class="activation-review"><span class="eyebrow">READY TO {{ $editing ? 'UPDATE' : ($admin ? 'ACTIVATE' : 'REQUEST') }}</span><div><span>Customer<strong x-text="customerName || '—'"></strong></span><span>Vehicle<strong x-text="vehicle || '—'"></strong></span><span>Fitting date<strong x-text="activationDate"></strong></span><span>Valid until<strong x-text="expiry"></strong></span></div></div>
+            </section>
+            <p class="alert error" x-show="message" x-cloak x-text="message" role="alert"></p>
+            <footer class="activation-form-footer"><button type="button" class="button secondary" x-show="step > 1" @click="step--">Back</button><span class="muted" x-text="'Step ' + step + ' of 3'"></span><button type="button" class="button primary" x-show="step < 3" @click="next()">Continue <x-sld-icon name="chevron" /></button><span x-show="step === 3"><x-action-icon action="save" :label="$editing ? 'Save activation revision' : ($admin ? 'Activate device and issue certificate' : 'Submit activation request')" type="submit" class="activation-save" x-bind:disabled="saving" /></span></footer>
+        </div>
+    </form>
+</x-layouts::app>

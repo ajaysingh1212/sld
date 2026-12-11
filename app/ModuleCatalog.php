@@ -9,6 +9,7 @@ class ModuleCatalog
     {
         return [
             'User management' => ['roles' => 'Roles', 'permissions' => 'Permissions', 'users' => 'Users', 'groups' => 'User groups', 'activity' => 'Activity'],
+            'Activation' => ['activation' => 'Activation', 'activation-report' => 'Activation report'],
             'Parties' => ['party-groups' => 'Party groups', 'parties' => 'Parties'],
             'Items' => ['item-types' => 'Item types', 'items' => 'Items'],
             'Purchase' => ['purchase' => 'Purchase', 'smart-purchase' => 'Smart purchase', 'purchase-estimate' => 'Purchase estimate', 'purchase-return' => 'Purchase return', 'payout' => 'Payout'],
@@ -38,7 +39,7 @@ class ModuleCatalog
     {
         $menus = self::menus();
 
-        return isset($menus['Inventory'][$module]) || $module === 'bank-report'
+        return isset($menus['Inventory'][$module]) || in_array($module, ['bank-report', 'activation-report'], true)
             || isset($menus['GST reports'][$module]) || isset($menus['Party reports'][$module])
             || isset($menus['Transaction reports'][$module]);
     }
@@ -46,7 +47,7 @@ class ModuleCatalog
     /** @return array<string, int> */
     public static function stockDirections(): array
     {
-        return ['stock-adjustment-out' => -1, 'stock-transfer-in' => 1, 'opening-stock' => 1, 'purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
+        return ['sales-return-out' => -1, 'activation-out' => -1, 'stock-adjustment-in' => 1, 'sales-stock-out' => -1, 'stock-adjustment-out' => -1, 'stock-transfer-in' => 1, 'opening-stock' => 1, 'purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
     }
 
     public static function isDocument(string $module): bool
@@ -59,6 +60,10 @@ class ModuleCatalog
     {
         if (! isset(self::all()[$module]) || in_array($module, ['roles', 'permissions', 'users', 'groups'], true)) {
             return [];
+        }
+
+        if ($module === 'activation') {
+            return ['view', 'create'];
         }
 
         return self::isReport($module) || $module === 'activity' ? ['view'] : ['view', 'create', 'edit', 'delete'];

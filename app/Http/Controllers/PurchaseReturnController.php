@@ -48,7 +48,7 @@ class PurchaseReturnController extends Controller
         return response()->json($invoice->lines->map(function ($line) use ($holder): array {
             $units = StockUnit::query()->where('source_record_id', $line->business_record_id)->where('status', '!=', 'void')->orderBy('serial_number')->get();
 
-            return ['line_id' => $line->id, 'name' => $line->item_name, 'type' => $line->item_type, 'purchased' => $line->quantity, 'returned' => $units->where('status', 'returned')->count(), 'amount' => $line->total_paise, 'quantity' => 0, 'selected' => [], 'serials' => $units->map(fn ($u) => ['id' => $u->id, 'serial_number' => $u->serial_number, 'rto_serial_number' => $u->rto_serial_number, 'available' => $u->status === 'in_stock' && $u->holder_party_id === $holder, 'status' => $u->status === 'returned' ? 'Returned' : ($u->status === 'in_stock' && $u->holder_party_id === $holder ? 'Available' : 'Sold / transferred')])];
+            return ['line_id' => $line->id, 'name' => $line->item_name, 'type' => $line->item_type, 'purchased' => $line->quantity, 'returned' => $units->where('status', 'returned')->count(), 'amount' => $line->total_paise, 'quantity' => 0, 'selected' => [], 'serials' => $units->map(fn ($u) => ['id' => $u->id, 'serial_number' => $u->serial_number, 'rto_serial_number' => $u->rto_serial_number, 'available' => $u->status === 'in_stock' && $u->holder_party_id === $holder && ! $u->activationClaim()->exists(), 'status' => $u->status === 'returned' ? 'Returned' : ($u->status === 'in_stock' && $u->holder_party_id === $holder && ! $u->activationClaim()->exists() ? 'Available' : 'Sold / transferred')])];
         }));
     }
 

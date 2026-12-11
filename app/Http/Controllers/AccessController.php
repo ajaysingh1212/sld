@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Concerns\ProfileValidationRules;
 use App\DataTable;
+use App\Models\Activation;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
 use App\Models\Permission;
@@ -119,8 +120,8 @@ class AccessController extends Controller
         abort_if($module === 'activity', 404);
         DB::transaction(function () use ($request, $module, $entry): void {
             $model = $this->newModel($module)->newQuery()->lockForUpdate()->findOrFail($entry);
-            if ($model instanceof Role && ($model->isProtected() || User::query()->where('role_id', $model->id)->exists())) {
-                throw ValidationException::withMessages(['record' => 'Administrator roles and roles assigned to users cannot be deleted. Reassign users before deleting a role.']);
+            if ($model instanceof Role && ($model->isProtected() || User::query()->where('role_id', $model->id)->exists() || Activation::query()->where('role_id', $model->id)->exists())) {
+                throw ValidationException::withMessages(['record' => 'Administrator roles, assigned roles and roles with activation history cannot be deleted.']);
             }
             if ($model instanceof User && $model->id === $request->user()->id) {
                 throw ValidationException::withMessages(['record' => 'Use profile settings to delete your own account.']);

@@ -104,7 +104,7 @@ class PartyController extends Controller
         $party = $this->findParty($request, $record)->load(['partyGroup', 'user.role', 'record.creator', 'record.group']);
 
         return view('parties.show', ['title' => $party->name, 'module' => 'parties', 'party' => $party, 'financial' => $party->financialSummary($request->user()),
-            'invoices' => Invoice::query()->visibleTo($request->user())->where('party_id', $record)->with(['creator', 'payments.creator', 'payments.bank.record', 'returns.creator'])->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString()]);
+            'invoices' => Invoice::query()->visibleTo($request->user())->where('party_id', $record)->with(['creator', 'payments.creator', 'payments.bank.record', 'returns.creator', 'salesReturns.creator'])->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString()]);
     }
 
     public function store(SavePartyRequest $request): RedirectResponse

@@ -125,18 +125,22 @@ test('sale and sales return move selected serials with original cost and append 
     $item = Item::query()->sole();
     $party = BusinessRecord::factory()->create(['module' => 'parties', 'created_by' => $this->admin->id, 'updated_by' => $this->admin->id]);
     $unit = StockUnit::query()->where('serial_number', 'SN-F001')->sole();
-    $input = ['name' => 'Serial sale', 'record_date' => today()->toDateString(), 'status' => 'posted', 'party_id' => $party->id, 'item_id' => $item->business_record_id, 'quantity' => 1, 'rate' => 5000, 'stock_unit_ids' => [$unit->id]];
+    $input = ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id, 'invoice_date' => today()->toDateString(), 'payment_type' => 'credit',
+        'lines' => [['item_id' => $item->business_record_id, 'item_type' => 'fuel', 'quantity' => 1, 'gst_price' => 4500.50, 'cash_price' => 499.50,
+            'tax_rate' => 18, 'discount_mode' => 'percent', 'discount_value' => 0, 'stock_unit_ids' => [$unit->id]]]];
     $this->post(route('workspace.store', 'sales-invoice'), $input)->assertSessionHasNoErrors();
-    expect($unit->fresh()->status)->toBe('out');
+    expect($unit->fresh()->holder_party_id)->toBe($party->id);
     $this->get(route('inventory.current'))->assertViewHas('quantity', 2)->assertViewHas('valuation', 800000);
-    $this->post(route('workspace.store', 'sales-invoice'), $input)->assertSessionHasErrors('stock_unit_ids');
-    $sale = BusinessRecord::query()->where('module', 'sales-invoice')->sole();
-    $this->put(route('workspace.update', ['sales-invoice', $sale->id]), $input)->assertSessionHasErrors('record');
-    $this->delete(route('workspace.destroy', ['sales-invoice', $sale->id]))->assertSessionHasErrors('record');
-    $this->post(route('workspace.store', 'sales-return'), array_replace($input, ['name' => 'Returned serial']))->assertSessionHasNoErrors();
+    $this->post(route('workspace.store', 'sales-invoice'), array_replace($input, ['submission_token' => (string) Str::uuid()]))->assertSessionHasErrors('lines.0.stock_unit_ids');
+    $sale = Invoice::query()->where('kind', 'sale')->sole();
+    $this->delete(route('invoices.update', ['module' => 'sales-invoice', 'record' => $sale->id]))->assertSessionHasErrors('record');
+    $this->post(route('workspace.store', 'sales-return'), ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id,
+        'invoice_id' => $sale->id, 'revision' => $sale->revision, 'return_date' => today()->toDateString(),
+        'lines' => [['line_id' => $sale->lines()->sole()->id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]]]])->assertSessionHasNoErrors();
     expect($unit->fresh()->status)->toBe('in_stock');
+    expect($unit->fresh()->holder_party_id)->toBeNull();
     $this->get(route('inventory.current'))->assertViewHas('quantity', 3)->assertViewHas('valuation', 1200000);
-    expect(StockMovement::query()->count())->toBe(5);
+    expect(StockMovement::query()->count())->toBe(7);
 });
 
 test('new serialized purchases require exact serial rows and increase valuation', function () {
@@ -177,8 +181,10 @@ test('a purchase return cannot be received as a sales return', function () {
     $invoice = Invoice::query()->sole();
     $unit = StockUnit::query()->where('serial_number', 'RETURN-C001')->sole();
     $this->post(route('purchase-returns.store'), ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id, 'invoice_id' => $invoice->id, 'return_date' => today()->toDateString(), 'lines_payload' => json_encode([['line_id' => $invoice->lines()->sole()->id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]]])])->assertRedirect()->assertSessionHasNoErrors();
-    $data = ['name' => 'Cannot receive supplier return', 'record_date' => today()->toDateString(), 'status' => 'posted', 'party_id' => $party->id, 'item_id' => $item->business_record_id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]];
-    $this->post(route('workspace.store', 'sales-return'), $data)->assertSessionHasErrors('stock_unit_ids');
+    $data = ['submission_token' => (string) Str::uuid(), 'party_id' => $party->id, 'invoice_id' => $invoice->id,
+        'revision' => $invoice->fresh()->revision, 'return_date' => today()->toDateString(),
+        'lines' => [['line_id' => $invoice->lines()->sole()->id, 'quantity' => 1, 'stock_unit_ids' => [$unit->id]]]];
+    $this->post(route('workspace.store', 'sales-return'), $data)->assertNotFound();
     expect($unit->fresh()->status)->toBe('returned');
     $this->assertDatabaseCount('stock_movements', 5);
 });

@@ -30,7 +30,8 @@ test('fresh masters follow the actual party and item structures with linked chan
 
     $this->assertDatabaseCount('parties', 7);
     $this->assertDatabaseCount('items', 3);
-    $this->assertDatabaseCount('permissions', 2);
+    $this->assertDatabaseCount('permissions', 3);
+    $this->assertDatabaseHas('permissions', ['name' => 'Activation requests and reports']);
     expect(Party::query()->where('type', 'party')->count())->toBe(4);
     expect(Party::query()->where('type', 'buyer')->count())->toBe(3);
     expect(Party::query()->whereNotNull('user_id')->count())->toBe(4);

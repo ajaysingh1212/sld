@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vp build",
         "dev": "vp dev",
-        "test:ui": "node --test tests/Unit/permission-matrix.test.js tests/Unit/party-form.test.js tests/Unit/item-form.test.js tests/Unit/invoice-form.test.js"
+        "test:ui": "node --test tests/Unit/permission-matrix.test.js tests/Unit/party-form.test.js tests/Unit/item-form.test.js tests/Unit/invoice-form.test.js tests/Unit/activation-form.test.js tests/Unit/sales-return-form.test.js"
     },
     "dependencies": {
         "@tailwindcss/vite": "^4.1.11",

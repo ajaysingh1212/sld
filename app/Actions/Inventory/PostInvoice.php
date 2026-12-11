@@ -70,7 +70,7 @@ class PostInvoice
                 $quantity = (int) $line['quantity'];
                 $record = BusinessRecord::query()->create(['module' => $module, 'name' => $invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $actor->id, 'updated_by' => $actor->id, 'user_group_id' => $invoice->user_group_id,
                     'party_id' => $party->id, 'item_id' => $item->id, 'quantity' => $quantity, 'rate_paise' => intdiv($amounts['total_paise'], $quantity), 'tax_basis_points' => $amounts['tax_basis_points'], 'total_paise' => $amounts['total_paise']]);
-                $invoice->lines()->create(Arr::only($amounts, ['discount_paise', 'taxable_paise', 'tax_paise', 'cash_paise', 'total_paise', 'tax_basis_points']) + [
+                $invoiceLine = $invoice->lines()->create(Arr::only($amounts, ['discount_paise', 'taxable_paise', 'tax_paise', 'cash_paise', 'total_paise', 'tax_basis_points']) + [
                     'business_record_id' => $record->id, 'item_id' => $item->id, 'item_name' => $item->name, 'item_type' => $line['item_type'], 'quantity' => $quantity, 'description' => $line['description'] ?? null, 'unit' => $line['unit'] ?? 'pcs',
                     'gst_unit_paise' => InvoiceTotals::paise($line['gst_price']), 'cash_unit_paise' => InvoiceTotals::paise($line['cash_price']), 'discount_mode' => $line['discount_mode'], 'discount_value' => $line['discount_value'],
                 ]);
@@ -79,21 +79,20 @@ class PostInvoice
                     $this->purchaseUnits($record, $line, $amounts, $index, $selfParty?->business_record_id);
                 } else {
                     $ids = $line['stock_unit_ids'] ?? [];
-                    $units = StockUnit::query()->heldBy($actor)->where('item_id', $item->id)->where('item_type', $line['item_type'])->where('status', 'in_stock')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+                    $units = StockUnit::query()->heldBy($actor)->where('item_id', $item->id)->where('item_type', $line['item_type'])->available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
                     if (count($ids) !== $quantity || $units->count() !== $quantity) {
                         throw ValidationException::withMessages(['lines.'.$index.'.stock_unit_ids' => 'Select the exact number of available serials for this item and type.']);
                     }
                     $receipt = BusinessRecord::query()->create(['module' => 'stock-transfer-in', 'name' => 'Received · '.$invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $profile->user_id ?? $actor->id, 'updated_by' => $actor->id, 'item_id' => $item->id, 'party_id' => $party->id, 'quantity' => $quantity, 'rate_paise' => intdiv($amounts['total_paise'], $quantity), 'total_paise' => $amounts['total_paise']]);
                     foreach ($units as $position => $unit) {
-                        if (isset($seenIds[$unit->id]) || $unit->movements()->whereDate('movement_date', '>', $data['invoice_date'])->exists()) {
+                        if ($unit->activationClaim()->lockForUpdate()->first() !== null || isset($seenIds[$unit->id]) || $unit->movements()->whereDate('movement_date', '>', $data['invoice_date'])->exists()) {
                             throw ValidationException::withMessages(['lines.'.$index.'.stock_unit_ids' => 'A serial cannot be repeated or sold before its latest movement.']);
                         }
                         $seenIds[$unit->id] = true;
-                        $this->movement($record, $unit, -1, $unit->holder_party_id, $unit->cost_paise);
+
                         $gst = $this->portion($gstAmount, $quantity, $position);
                         $cash = $this->portion($amounts['cash_paise'], $quantity, $position);
-                        $unit->update(['holder_party_id' => $party->id, 'purchase_gst_paise' => $gst, 'purchase_cash_paise' => $cash, 'cost_paise' => $gst + $cash, 'received_on' => $data['invoice_date']]);
-                        $this->movement($receipt, $unit, 1, $party->id, $gst + $cash);
+                        app(SaleStock::class)->transfer($invoice, $invoiceLine, $receipt, $unit, $gst, $cash);
                     }
                 }
             }

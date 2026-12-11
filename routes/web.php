@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\ActivationController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\InventoryController;
@@ -10,7 +11,9 @@ use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseDocumentController;
 use App\Http\Controllers\PurchaseReturnController;
+use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\WorkspaceController;
+use App\Models\Activation;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +21,28 @@ Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+
+    Route::get('workspace/activation-report', [ActivationController::class, 'report'])->defaults('module', 'activation-report')->name('activations.report');
+    Route::get('workspace/activation-report/export', [ActivationController::class, 'export'])->defaults('module', 'activation-report')->name('activations.export');
+    Route::get('activation-options/parties', [ActivationController::class, 'parties'])->name('activations.parties');
+    Route::get('activation-options/serials', [ActivationController::class, 'serials'])->name('activations.serials');
+    Route::get('activation-options/cities', [ActivationController::class, 'cities'])->name('activations.cities');
+    Route::prefix('activations')->name('activations.')->group(function (): void {
+        Route::get('/', [ActivationController::class, 'index'])->name('index');
+        Route::get('/create', [ActivationController::class, 'create'])->name('create');
+        Route::post('/', [ActivationController::class, 'store'])->name('store');
+        Route::get('/{activation}', [ActivationController::class, 'show'])->whereNumber('activation')->name('show');
+        Route::get('/{activation}/edit', [ActivationController::class, 'edit'])->whereNumber('activation')->name('edit');
+        Route::put('/{activation}', [ActivationController::class, 'update'])->whereNumber('activation')->name('update');
+        Route::post('/{activation}/{decision}', [ActivationController::class, 'review'])->whereNumber('activation')->whereIn('decision', ['approve', 'reject'])->name('review');
+        Route::get('/{activation}/documents/{document}', [ActivationController::class, 'document'])->whereNumber('activation')->whereIn('document', array_keys(Activation::DOCUMENTS))->name('document');
+        Route::get('/{activation}/certificate', [ActivationController::class, 'certificate'])->whereNumber('activation')->name('certificate');
+        Route::get('/{activation}/logo', [ActivationController::class, 'logo'])->whereNumber('activation')->name('logo');
+        Route::delete('/{activation}', fn () => abort(405))->whereNumber('activation');
+    });
+    Route::get('workspace/activation', [ActivationController::class, 'index'])->defaults('module', 'activation');
+    Route::get('workspace/activation/create', [ActivationController::class, 'create'])->defaults('module', 'activation');
+    Route::post('workspace/activation', [ActivationController::class, 'store'])->defaults('module', 'activation');
 
     Route::prefix('invoices/{module}')->whereIn('module', ['purchase', 'sales-invoice'])->name('invoices.')->group(function (): void {
         Route::get('/', [InvoiceController::class, 'index'])->name('index');
@@ -54,6 +79,20 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('workspace/'.$draftModule.'/create', [PurchaseDocumentController::class, 'create'])->defaults('module', $draftModule);
         Route::post('workspace/'.$draftModule, [PurchaseDocumentController::class, 'store'])->defaults('module', $draftModule);
     }
+    Route::prefix('sales-returns')->name('sales-returns.')->group(function (): void {
+        Route::get('/', [SalesReturnController::class, 'index'])->name('index');
+        Route::get('/create', [SalesReturnController::class, 'create'])->name('create');
+        Route::get('/options', [SalesReturnController::class, 'options'])->name('options');
+        Route::post('/', [SalesReturnController::class, 'store'])->name('store');
+        Route::get('/{document}', [SalesReturnController::class, 'show'])->whereNumber('document')->name('show');
+        Route::match(['get', 'put', 'delete'], '/{document}/{action?}', fn () => abort(405))->whereNumber('document');
+    });
+    Route::get('workspace/sales-return', [SalesReturnController::class, 'index']);
+    Route::get('workspace/sales-return/create', [SalesReturnController::class, 'create']);
+    Route::post('workspace/sales-return', [SalesReturnController::class, 'store']);
+    Route::get('workspace/sales-return/{record}', [SalesReturnController::class, 'entry'])->whereNumber('record');
+    Route::match(['get', 'put', 'delete'], 'workspace/sales-return/{document}/{action?}', fn () => abort(405))->whereNumber('document');
+
     Route::prefix('purchase-returns')->name('purchase-returns.')->group(function (): void {
         Route::get('/', [PurchaseReturnController::class, 'index'])->name('index');
         Route::get('/create', [PurchaseReturnController::class, 'create'])->name('create');

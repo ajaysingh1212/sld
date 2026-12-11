@@ -55,7 +55,7 @@ class RecordStockMovement
                 'stock_unit_ids.*' => ['required', 'integer', 'distinct'],
             ])->validate();
             $units = StockUnit::query()->heldBy($entry->creator)->where('item_id', $entry->item_id)->whereIn('id', $unitIds)->orderBy('id')->lockForUpdate()->get();
-            if ($units->count() !== $entry->quantity || $units->contains(fn (StockUnit $unit): bool => $unit->status !== ($direction > 0 ? 'out' : 'in_stock'))) {
+            if ($units->count() !== $entry->quantity || $units->contains(fn (StockUnit $unit): bool => $unit->status !== ($direction > 0 ? 'out' : 'in_stock') || $unit->activationClaim()->lockForUpdate()->first() !== null)) {
                 throw ValidationException::withMessages(['stock_unit_ids' => 'Select the exact number of eligible serials belonging to this item. A serial cannot be issued twice.']);
             }
             foreach ($units as $unit) {

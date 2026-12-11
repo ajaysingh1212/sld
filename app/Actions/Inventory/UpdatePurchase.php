@@ -142,7 +142,7 @@ class UpdatePurchase
 
     private function removeUnit(User $actor, BusinessRecord $record, StockUnit $unit, ?int $holder): void
     {
-        if ($unit->status !== 'in_stock' || $unit->holder_party_id !== $holder || $unit->movements()->where('direction', -1)->exists()) {
+        if ($unit->status !== 'in_stock' || $unit->activationClaim()->lockForUpdate()->first() !== null || $unit->holder_party_id !== $holder || $unit->movements()->where('direction', -1)->exists()) {
             throw ValidationException::withMessages(['lines' => 'Sold, transferred or returned serial '.$unit->serial_number.' cannot be removed.']);
         }
         $adjustment = BusinessRecord::query()->create(['module' => 'stock-adjustment-out', 'name' => 'Purchase revision - '.$record->reference, 'reference' => $record->reference, 'record_date' => today(), 'status' => 'posted', 'created_by' => $actor->id, 'updated_by' => $actor->id, 'user_group_id' => $record->user_group_id, 'party_id' => $record->party_id, 'item_id' => $record->item_id, 'quantity' => 1, 'total_paise' => 0]);

@@ -29,10 +29,10 @@
             @foreach($children as $key => $label)
             @php $viewOnly = \App\ModuleCatalog::isReport($key) || $key === 'activity'; $restricted = in_array($key, ['roles', 'permissions', 'users', 'groups'], true); @endphp
             <tr x-show="matches('{{ $key }}')">
-                <td><span class="permission-module-name">{{ $label }}</span>@if($restricted)<small class="table-subtext">Admin & super admin only</small>@elseif($viewOnly)<small class="table-subtext">Read-only report</small>@endif</td>
+                <td><span class="permission-module-name">{{ $label }}</span>@if($restricted)<small class="table-subtext">Admin & super admin only</small>@elseif($key === 'activation')<small class="table-subtext">Requests only; approval and edits by administrators</small>@elseif($viewOnly)<small class="table-subtext">Read-only report</small>@endif</td>
                 @if($overrides)<td><input type="checkbox" name="override_modules[]" value="{{ $key }}" x-model="enabled" aria-label="Override {{ $label }} permissions" @checked(in_array($key, $enabled, true)) @disabled($restricted || $readOnly) /></td>@endif
                 @foreach(['view', 'create', 'edit', 'delete'] as $action)
-                <td><input type="checkbox" name="permissions[{{ $key }}][]" value="{{ $action }}" x-model="selected['{{ $key }}']" @change="enable('{{ $key }}')" aria-label="{{ ucfirst($action).' '.$label }}" @checked(in_array($action, $initial[$key] ?? [], true)) @disabled($readOnly || $restricted || ($viewOnly && $action !== 'view')) /></td>
+                <td><input type="checkbox" name="permissions[{{ $key }}][]" value="{{ $action }}" x-model="selected['{{ $key }}']" @change="enable('{{ $key }}')" aria-label="{{ ucfirst($action).' '.$label }}" @checked(in_array($action, $initial[$key] ?? [], true)) @disabled($readOnly || !in_array($action, \App\ModuleCatalog::assignableActions($key), true)) /></td>
                 @endforeach
                 <td><input type="checkbox" aria-label="All {{ $label }} permissions" :checked="allSelected(['{{ $key }}'])" :indeterminate="someSelected(['{{ $key }}'])" @change="setRows(['{{ $key }}'], $event.target.checked)" @disabled($restricted || $readOnly) /></td>
             </tr>
