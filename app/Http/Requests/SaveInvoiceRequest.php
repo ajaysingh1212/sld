@@ -10,6 +10,9 @@ class SaveInvoiceRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        if ($this->routeIs('sales-documents.convert')) {
+            return $this->user()->hasModulePermission('sales-invoice', 'create') && $this->user()->hasModulePermission($this->route('module'), 'edit');
+        }
         if ($this->routeIs('purchase-documents.convert')) {
             return $this->user()->hasModulePermission('purchase', 'create') && $this->user()->hasModulePermission($this->route('module'), 'edit');
         }

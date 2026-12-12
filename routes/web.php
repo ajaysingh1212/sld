@@ -13,7 +13,9 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseDocumentController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\ReplacementController;
+use App\Http\Controllers\SalesDocumentController;
 use App\Http\Controllers\SalesReturnController;
+use App\Http\Controllers\StockOutController;
 use App\Http\Controllers\WorkspaceController;
 use App\Models\Activation;
 use Illuminate\Support\Facades\Route;
@@ -64,6 +66,42 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('settings/panel/company', [CompanyProfileController::class, 'update'])->name('company.update');
     Route::get('document-logo/{type}/{record}', [CompanyProfileController::class, 'documentLogo'])->whereIn('type', ['invoice', 'draft'])->whereNumber('record')->name('company.document-logo');
     Route::get('company-logo/{user}', [CompanyProfileController::class, 'logo'])->whereNumber('user')->name('company.logo');
+    Route::prefix('sales-documents/{module}')->whereIn('module', ['estimate-quotation', 'delivery-challan'])->name('sales-documents.')->group(function (): void {
+        Route::get('/', [SalesDocumentController::class, 'index'])->name('index');
+        Route::get('/create', [SalesDocumentController::class, 'create'])->name('create');
+        Route::post('/', [SalesDocumentController::class, 'store'])->name('store');
+        Route::get('/{document}', [SalesDocumentController::class, 'show'])->whereNumber('document')->name('show');
+        Route::get('/{document}/edit', [SalesDocumentController::class, 'edit'])->whereNumber('document')->name('edit');
+        Route::put('/{document}', [SalesDocumentController::class, 'update'])->whereNumber('document')->name('update');
+        Route::delete('/{document}', [SalesDocumentController::class, 'destroy'])->whereNumber('document')->name('destroy');
+        Route::get('/{document}/convert', [SalesDocumentController::class, 'conversion'])->whereNumber('document')->name('conversion');
+        Route::post('/{document}/convert', [SalesDocumentController::class, 'convert'])->whereNumber('document')->name('convert');
+        Route::get('/{document}/serials/{record}', [SalesDocumentController::class, 'serials'])->whereNumber(['document', 'record'])->name('serials');
+        Route::get('/{document}/files/{position}', [SalesDocumentController::class, 'attachment'])->whereNumber(['document', 'position'])->name('attachment');
+    });
+    foreach (['estimate-quotation', 'delivery-challan'] as $salesDocumentModule) {
+        Route::get('workspace/'.$salesDocumentModule, [SalesDocumentController::class, 'index'])->defaults('module', $salesDocumentModule);
+        Route::get('workspace/'.$salesDocumentModule.'/create', [SalesDocumentController::class, 'create'])->defaults('module', $salesDocumentModule);
+        Route::post('workspace/'.$salesDocumentModule, [SalesDocumentController::class, 'store'])->defaults('module', $salesDocumentModule);
+        Route::get('workspace/'.$salesDocumentModule.'/{document}', [SalesDocumentController::class, 'show'])->whereNumber('document')->defaults('module', $salesDocumentModule);
+        Route::get('workspace/'.$salesDocumentModule.'/{document}/edit', [SalesDocumentController::class, 'edit'])->whereNumber('document')->defaults('module', $salesDocumentModule);
+        Route::put('workspace/'.$salesDocumentModule.'/{document}', [SalesDocumentController::class, 'update'])->whereNumber('document')->defaults('module', $salesDocumentModule);
+        Route::delete('workspace/'.$salesDocumentModule.'/{document}', [SalesDocumentController::class, 'destroy'])->whereNumber('document')->defaults('module', $salesDocumentModule);
+    }
+    Route::prefix('stock-outs')->name('stock-outs.')->group(function (): void {
+        Route::get('/', [StockOutController::class, 'index'])->name('index');
+        Route::get('/create', [StockOutController::class, 'create'])->name('create');
+        Route::get('/serials/{record}', [StockOutController::class, 'serials'])->whereNumber('record')->name('serials');
+        Route::post('/', [StockOutController::class, 'store'])->name('store');
+        Route::get('/{stockOut}', [StockOutController::class, 'show'])->whereNumber('stockOut')->name('show');
+        Route::match(['get', 'put', 'delete'], '/{stockOut}/{action?}', fn () => abort(405))->whereNumber('stockOut');
+    });
+    Route::get('workspace/special-stocks-out', [StockOutController::class, 'index']);
+    Route::get('workspace/special-stocks-out/create', [StockOutController::class, 'create']);
+    Route::post('workspace/special-stocks-out', [StockOutController::class, 'store']);
+    Route::get('workspace/special-stocks-out/{stockOut}', [StockOutController::class, 'show'])->whereNumber('stockOut');
+    Route::match(['get', 'put', 'delete'], 'workspace/special-stocks-out/{stockOut}/{action?}', fn () => abort(405))->whereNumber('stockOut');
+
     Route::prefix('purchase-documents/{module}')->whereIn('module', ['smart-purchase', 'purchase-estimate'])->name('purchase-documents.')->group(function (): void {
         Route::get('/', [PurchaseDocumentController::class, 'index'])->name('index');
         Route::get('/create', [PurchaseDocumentController::class, 'create'])->name('create');

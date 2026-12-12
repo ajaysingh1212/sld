@@ -18,37 +18,47 @@ use Illuminate\Validation\ValidationException;
 class PostInvoice
 {
     /** @param array<string, mixed> $data */
-    public function execute(User $actor, string $module, array $data): Invoice
+    public function execute(User $actor, string $module, array $data, ?User $owner = null, ?int $sourceDocumentId = null): Invoice
     {
-        return DB::transaction(function () use ($actor, $module, $data): Invoice {
+        $owner ??= $actor;
+
+        return DB::transaction(function () use ($actor, $owner, $module, $data, $sourceDocumentId): Invoice {
             $existing = Invoice::query()->where('submission_token', $data['submission_token'])->first();
             if ($existing) {
-                abort_unless($existing->created_by === $actor->id && $existing->kind === ($module === 'sales-invoice' ? 'sale' : 'purchase'), 403);
+                abort_unless($existing->created_by === $owner->id && $existing->kind === ($module === 'sales-invoice' ? 'sale' : 'purchase'), 403);
+
+                if ($sourceDocumentId !== null && $existing->source_document_id !== $sourceDocumentId) {
+                    throw ValidationException::withMessages(['document' => 'This token already belongs to another invoice.']);
+                }
 
                 return $existing;
             }
-            $party = BusinessRecord::query()->visibleTo($actor)->where('module', 'parties')->whereKey($data['party_id'])->lockForUpdate()->firstOrFail();
+            $party = BusinessRecord::query()->visibleTo($owner)->where('module', 'parties')->whereKey($data['party_id'])->lockForUpdate()->firstOrFail();
             $retried = Invoice::query()->where('submission_token', $data['submission_token'])->first();
             if ($retried) {
-                abort_unless($retried->created_by === $actor->id, 403);
+                abort_unless($retried->created_by === $owner->id, 403);
+
+                if ($sourceDocumentId !== null && $retried->source_document_id !== $sourceDocumentId) {
+                    throw ValidationException::withMessages(['document' => 'This token already belongs to another invoice.']);
+                }
 
                 return $retried;
             }
             $profile = Party::query()->where('business_record_id', $party->id)->sole();
-            $selfParty = Party::query()->where('user_id', $actor->id)->first();
+            $selfParty = Party::query()->where('user_id', $owner->id)->first();
             if ($selfParty?->business_record_id === $party->id) {
                 throw ValidationException::withMessages(['party_id' => 'Choose another party for this invoice.']);
             }
             $kind = $module === 'sales-invoice' ? 'sale' : 'purchase';
             $itemIds = array_unique(array_column($data['lines'], 'item_id'));
             sort($itemIds);
-            $items = BusinessRecord::query()->inventoryItemsFor($actor)->whereIn('id', $itemIds)->orderBy('id')->lockForUpdate()->with('itemProfile')->get()->keyBy('id');
+            $items = BusinessRecord::query()->inventoryItemsFor($owner)->whereIn('id', $itemIds)->orderBy('id')->lockForUpdate()->with('itemProfile')->get()->keyBy('id');
             if ($items->count() !== count($itemIds)) {
                 throw ValidationException::withMessages(['lines' => 'Select accessible catalog items.']);
             }
             foreach (['cost_center_id' => 'cost-centers', 'sub_cost_center_id' => 'sub-cost-centers'] as $key => $area) {
                 if (! empty($data[$key])) {
-                    abort_unless(BusinessRecord::query()->visibleTo($actor)->where('module', $area)->whereKey($data[$key])->exists(), 403);
+                    abort_unless(BusinessRecord::query()->visibleTo($owner)->where('module', $area)->whereKey($data[$key])->exists(), 403);
                 }
             }
             foreach ($data['lines'] as $index => $line) {
@@ -59,7 +69,7 @@ class PostInvoice
             $calculated = app(InvoiceTotals::class)->calculate($data['lines'], InvoiceTotals::paise($data['overall_discount'] ?? 0));
             $invoice = Invoice::query()->create(Arr::only($data, ['submission_token', 'invoice_date', 'due_date', 'payment_terms', 'supplier_bill_number', 'payment_type', 'cost_center_id', 'sub_cost_center_id', 'docket', 'reference', 'e_bill', 'notes']) + Arr::except($calculated, ['lines']) + [
                 'number' => ($kind === 'sale' ? 'SI-' : 'PI-').strtoupper(Str::random(12)), 'kind' => $kind, 'party_id' => $party->id,
-                'created_by' => $actor->id, 'user_group_id' => $party->user_group_id, 'company_snapshot' => $actor->company_profile,
+                'source_document_id' => $sourceDocumentId, 'created_by' => $owner->id, 'user_group_id' => $party->user_group_id, 'company_snapshot' => $owner->company_profile,
             ]);
             $seen = [];
             $seenRto = [];
@@ -68,7 +78,7 @@ class PostInvoice
                 $item = $items[$line['item_id']];
                 $amounts = $calculated['lines'][$index];
                 $quantity = (int) $line['quantity'];
-                $record = BusinessRecord::query()->create(['module' => $module, 'name' => $invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $actor->id, 'updated_by' => $actor->id, 'user_group_id' => $invoice->user_group_id,
+                $record = BusinessRecord::query()->create(['module' => $module, 'name' => $invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $owner->id, 'updated_by' => $actor->id, 'user_group_id' => $invoice->user_group_id,
                     'party_id' => $party->id, 'item_id' => $item->id, 'quantity' => $quantity, 'rate_paise' => intdiv($amounts['total_paise'], $quantity), 'tax_basis_points' => $amounts['tax_basis_points'], 'total_paise' => $amounts['total_paise']]);
                 $invoiceLine = $invoice->lines()->create(Arr::only($amounts, ['discount_paise', 'taxable_paise', 'tax_paise', 'cash_paise', 'total_paise', 'tax_basis_points']) + [
                     'business_record_id' => $record->id, 'item_id' => $item->id, 'item_name' => $item->name, 'item_type' => $line['item_type'], 'quantity' => $quantity, 'description' => $line['description'] ?? null, 'unit' => $line['unit'] ?? 'pcs',
@@ -79,11 +89,11 @@ class PostInvoice
                     $this->purchaseUnits($record, $line, $amounts, $index, $selfParty?->business_record_id);
                 } else {
                     $ids = $line['stock_unit_ids'] ?? [];
-                    $units = StockUnit::query()->heldBy($actor)->where('item_id', $item->id)->where('item_type', $line['item_type'])->available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+                    $units = StockUnit::query()->heldBy($owner)->where('item_id', $item->id)->where('item_type', $line['item_type'])->available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
                     if (count($ids) !== $quantity || $units->count() !== $quantity) {
                         throw ValidationException::withMessages(['lines.'.$index.'.stock_unit_ids' => 'Select the exact number of available serials for this item and type.']);
                     }
-                    $receipt = BusinessRecord::query()->create(['module' => 'stock-transfer-in', 'name' => 'Received · '.$invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $profile->user_id ?? $actor->id, 'updated_by' => $actor->id, 'item_id' => $item->id, 'party_id' => $party->id, 'quantity' => $quantity, 'rate_paise' => intdiv($amounts['total_paise'], $quantity), 'total_paise' => $amounts['total_paise']]);
+                    $receipt = BusinessRecord::query()->create(['module' => 'stock-transfer-in', 'name' => 'Received · '.$invoice->number.' · '.$item->name, 'reference' => $invoice->number, 'record_date' => $data['invoice_date'], 'status' => 'posted', 'created_by' => $profile->user_id ?? $owner->id, 'updated_by' => $actor->id, 'item_id' => $item->id, 'party_id' => $party->id, 'quantity' => $quantity, 'rate_paise' => intdiv($amounts['total_paise'], $quantity), 'total_paise' => $amounts['total_paise']]);
                     foreach ($units as $position => $unit) {
                         if ($unit->activationClaim()->lockForUpdate()->first() !== null || isset($seenIds[$unit->id]) || $unit->movements()->whereDate('movement_date', '>', $data['invoice_date'])->exists()) {
                             throw ValidationException::withMessages(['lines.'.$index.'.stock_unit_ids' => 'A serial cannot be repeated or sold before its latest movement.']);

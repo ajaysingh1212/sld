@@ -24,8 +24,12 @@ export function createInvoiceEditor(config) {
         overallDiscount: config.overallDiscount || 0, party: config.party || '', paymentType: config.paymentType || 'credit', partyInfo: null, partyError: false, saving: false,
         money,
         get totals() { return invoiceTotals(this.lines, this.overallDiscount); },
-        get payload() { return this.lines.map(({ options, loading, error, search, _request, locked_ids, ...line }) => line); },
-        init() { this.lines.forEach(line => { if (!config.draft) this.resize(line); if (config.sale && line.item_id) this.loadSerials(line); }); if (this.party) this.loadParty(); },
+        get payload() { return this.lines.map(({ options, loading, error, search, _request, locked_ids, ...line }) => {
+            if (config.draft) { const {serials, stock_unit_ids, ...draftLine} = line; return draftLine; }
+            if (config.sale) { const {serials, ...saleLine} = line; return saleLine; }
+            return line;
+        }); },
+        init() { this.lines.forEach(line => { if (!config.draft) this.resize(line); if (config.sale && !config.draft && line.item_id) this.loadSerials(line); }); if (this.party) this.loadParty(); },
         addLine() { this.lines.push({ ...blankLine(), locked_ids: [] }); },
         removeLine(index) { if (this.lines.length > 1 && !this.lines[index].locked_ids?.length) this.lines.splice(index, 1); },
         chooseItem(line) {
@@ -68,7 +72,7 @@ export function createInvoiceEditor(config) {
             line.serials = line.serials.slice(0, count);
         },
         async loadSerials(line) {
-            if (!config.sale || !line.item_id || !line.item_type) return;
+            if (!config.sale || config.draft || !line.item_id || !line.item_type) return;
             const item = line.item_id, type = line.item_type, request = (line._request || 0) + 1;
             line._request = request; line.loading = true; line.error = false;
             const params = new URLSearchParams({ item_type: type, search: line.search });
@@ -96,7 +100,7 @@ export function createInvoiceEditor(config) {
             if (this.saving) { event.preventDefault(); return; }
             const invalid = [...this.$root.querySelectorAll('input, select, textarea')].find(field => field.willValidate && !field.checkValidity());
             const ids = this.lines.flatMap(line => line.stock_unit_ids);
-            const badSerials = config.sale && (new Set(ids).size !== ids.length || this.lines.some(line => line.stock_unit_ids.length !== Number(line.quantity) || line.loading || line.error));
+            const badSerials = config.sale && !config.draft && (new Set(ids).size !== ids.length || this.lines.some(line => line.stock_unit_ids.length !== Number(line.quantity) || line.loading || line.error));
             if (invalid || badSerials) {
                 event.preventDefault(); invalid?.reportValidity();
                 if (badSerials) window.alert('Select the exact number of unique available serials for every sales line.');

@@ -14,6 +14,7 @@ use App\Models\BusinessRecord;
 use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\StockUnit;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -60,9 +61,9 @@ class InvoiceController extends Controller
         return $this->createView($request, $module);
     }
 
-    public function createView(Request $request, string $module, ?Invoice $invoice = null): View
+    public function createView(Request $request, string $module, ?Invoice $invoice = null, ?User $seller = null): View
     {
-        $seller = $invoice ? $invoice->creator : $request->user();
+        $seller ??= $invoice ? $invoice->creator : $request->user();
         $allocated = $invoice ? app(SaleStock::class)->allocations($invoice)->pluck('stock_unit_id')->all() : [];
         $stock = StockUnit::query()->where(fn ($query) => $query->where(fn ($query) => $query->heldBy($seller)->available())->orWhereIn('id', $allocated))->get(['item_id', 'item_type']);
         $items = BusinessRecord::query()->where('module', 'items')->where(fn ($query) => $query->inventoryItemsFor($seller)->when($invoice, fn ($query) => $query->orWhereIn('id', $invoice->lines->pluck('item_id'))))
@@ -71,7 +72,7 @@ class InvoiceController extends Controller
         $stockCounts = $stock->groupBy('item_id')->map(fn ($units) => $units->countBy(fn ($unit) => $unit->item_type->value)->all())->all();
 
         return view('invoices.form', ['title' => $module === 'sales-invoice' ? 'Create sales invoice' : 'Create purchase', 'module' => $module, 'types' => ItemType::options(),
-            'parties' => $this->parties($request), 'items' => $items, 'stockCounts' => $stockCounts,
+            'parties' => BusinessRecord::query()->visibleTo($seller)->where('module', 'parties')->orderBy('name')->get(), 'items' => $items, 'stockCounts' => $stockCounts,
             'banks' => BankAccount::query()->visibleTo($request->user())->with('record')->get(),
             'costCenters' => BusinessRecord::query()->visibleTo($request->user())->where('module', 'cost-centers')->orderBy('name')->get(),
             'subCostCenters' => BusinessRecord::query()->visibleTo($request->user())->where('module', 'sub-cost-centers')->orderBy('name')->get(), 'token' => old('submission_token', (string) Str::uuid())]);
@@ -200,7 +201,7 @@ class InvoiceController extends Controller
 
     public function partySummary(Request $request, int $record): JsonResponse
     {
-        abort_unless(collect(['purchase', 'smart-purchase', 'sales-invoice', 'payout', 'payment-in'])->contains(fn ($module) => $request->user()->canAccessModule($module)), 403);
+        abort_unless(collect(['purchase', 'smart-purchase', 'sales-invoice', 'estimate-quotation', 'delivery-challan', 'payout', 'payment-in'])->contains(fn ($module) => $request->user()->canAccessModule($module)), 403);
         $party = Party::query()->visibleTo($request->user())->where('business_record_id', $record)->firstOrFail();
 
         return response()->json($party->financialSummary($request->user()) + ['opening' => $party->opening_balance_paise, 'opening_type' => $party->opening_balance_type]);

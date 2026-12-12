@@ -189,10 +189,11 @@ test('a purchase return cannot be received as a sales return', function () {
     $this->assertDatabaseCount('stock_movements', 5);
 });
 
-test('fresh inventory seeders preserve serial movements across repeated runs', function () {
+test('access seeding preserves user-created inventory and serial movements across repeated runs', function () {
+    $this->actingAs($this->admin)->post(route('items.store'), $this->itemData)->assertSessionHasNoErrors();
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
-    $this->assertDatabaseCount('stock_units', 75);
-    $this->assertDatabaseCount('stock_movements', 258);
-    $this->assertDatabaseCount('items', 3);
+    $this->assertDatabaseCount('stock_units', 3);
+    $this->assertDatabaseCount('stock_movements', 3);
+    $this->assertDatabaseCount('items', 1);
 });

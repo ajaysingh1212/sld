@@ -255,7 +255,7 @@ test('permission seeder is repeatable and preserves edited grants', function () 
 
     $this->seed(PermissionSeeder::class);
 
-    $this->assertDatabaseCount('permissions', 2);
+    $this->assertDatabaseCount('permissions', 4);
     expect($permission->fresh()->permissions)->toBe(['items' => ['view', 'edit']]);
 });
 

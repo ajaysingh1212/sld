@@ -112,3 +112,22 @@ test('searchable dropdowns search labels and option groups without hiding disabl
     assert.deepEqual(matchingOptions(options, 'device b'), [options[1]]);
     assert.deepEqual(matchingOptions(options, 'missing'), []);
 });
+
+test('sales drafts omit serial fields and never fetch serials while retaining planned quantity', () => {
+    const editor = createInvoiceEditor({sale:true,draft:true,items:{1:{stock:{fuel:1}}},lines:[{item_id:1,item_type:'fuel',quantity:25}]});
+    editor.init();
+    assert.equal(editor.payload[0].quantity,25);
+    assert.equal('serials' in editor.payload[0],false);
+    assert.equal('stock_unit_ids' in editor.payload[0],false);
+    editor.$root={querySelectorAll:()=>[]};
+    let prevented=false;
+    editor.submit({preventDefault(){prevented=true;}});
+    assert.equal(prevented,false);
+    assert.equal(editor.saving,true);
+});
+
+test('sales conversion submits selected stock ids without blank purchase serial rows', () => {
+    const editor=createInvoiceEditor({sale:true,items:{},lines:[{item_id:1,item_type:'fuel',quantity:1,stock_unit_ids:[10]}]});
+    assert.equal('serials' in editor.payload[0],false);
+    assert.deepEqual(editor.payload[0].stock_unit_ids,['10']);
+});

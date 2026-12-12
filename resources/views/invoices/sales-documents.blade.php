@@ -1,0 +1,25 @@
+<x-layouts::app :title="$title">
+    <div class="page-heading"><div><div class="eyebrow">SALES / DOCUMENT WORKSPACE</div><h1>{{ $title }}<span class="heading-dot">.</span></h1><p class="muted">Prepare a document today. Allocate exact serials when it becomes a sale.</p></div>@if(auth()->user()->hasModulePermission($module,'create'))<x-action-icon action="create" label="Create document" :href="route('sales-documents.create',['module'=>$module])" />@endif</div>
+    @if($canView)<div class="inventory-summary-grid">
+        <div class="card party-metric"><span class="stat-icon violet"><x-sld-icon name="file" /></span><div><small>Ready for conversion</small><strong>{{ $draftCount }}</strong></div></div>
+        <div class="card party-metric"><span class="stat-icon cyan"><x-sld-icon name="shield" /></span><div><small>Sales converted</small><strong>{{ $convertedCount }}</strong></div></div>
+        <div class="card inventory-summary-note"><x-sld-icon name="shield" /><span>Drafts keep stock available. Conversion posts serial transfers and the party receivable together.</span></div>
+    </div>@endif
+    <section class="card datatable-card">
+        <x-datatable-controls :action="route('sales-documents.index',['module'=>$module])" :filters="$filters" placeholder="Search document or party...">
+            <label class="datatable-date">From <input type="date" name="from" value="{{ request('from') }}" /></label><label class="datatable-date">To <input type="date" name="to" value="{{ request('to') }}" /></label>
+            <select name="status" aria-label="Document status"><option value="">All statuses</option>@foreach(['draft'=>'Ready to convert','converted'=>'Sales converted','cancelled'=>'Cancelled'] as $value=>$label)<option value="{{ $value }}" @selected(request('status')===$value)>{{ $label }}</option>@endforeach</select>
+        </x-datatable-controls>
+        <div class="table-wrap"><table class="sld-datatable"><thead><tr><x-datatable-heading column="number" :filters="$filters">DOCUMENT</x-datatable-heading>@if($canView)<th>PARTY</th><x-datatable-heading column="document_date" :filters="$filters">DATE</x-datatable-heading><x-datatable-heading column="total_paise" :filters="$filters">VALUE</x-datatable-heading>@endif<th>STATUS / SALE</th><th>ACTIONS</th></tr></thead><tbody>
+            @forelse($documents as $document)<tr><td><strong class="record-name">{{ $document->number }}</strong>@if($canView)<small class="table-subtext">Revision {{ $document->revision }} · {{ count($document->data['lines']) }} item lines</small>@endif</td>@if($canView)<td>{{ $document->party->name }}</td><td>{{ $document->document_date->format('d M Y') }}<small class="table-subtext">{{ $document->creator->name }}</small></td><td>&#8377; {{ number_format($document->total_paise/100,2) }}</td>@endif<td><span class="status {{ $document->status==='converted'?'posted':'draft' }}">{{ $document->status==='converted'?'Sales converted':ucfirst($document->status) }}</span>@if($document->invoice)<small class="table-subtext">{{ $document->invoice->number }}</small>@endif</td><td><div class="row-actions">
+                @if($canView)<x-action-icon action="view" label="View / print document" :href="route('sales-documents.show',['module'=>$module,'document'=>$document->id])" />@endif
+                @if($document->status==='draft')
+                    @if(auth()->user()->hasModulePermission($module,'edit'))<x-action-icon action="edit" label="Edit document" :href="route('sales-documents.edit',['module'=>$module,'document'=>$document->id])" />@if(auth()->user()->hasModulePermission('sales-invoice','create'))<x-action-icon action="arrow" label="Convert to sales" :href="route('sales-documents.conversion',['module'=>$module,'document'=>$document->id])" />@endif @endif
+                    @if(auth()->user()->hasModulePermission($module,'delete'))<form method="POST" action="{{ route('sales-documents.destroy',['module'=>$module,'document'=>$document->id]) }}" onsubmit="return confirm('Cancel this unconverted document? It will stay in the audit history.')">@csrf @method('DELETE')<x-action-icon action="delete" label="Cancel document" type="submit" /></form>@endif
+                @elseif($document->invoice)@if(auth()->user()->hasModulePermission('sales-invoice','view'))<x-action-icon action="file" label="View converted sales invoice" :href="route('invoices.show',['module'=>'sales-invoice','record'=>$document->invoice_id])" />@endif
+                    @if(auth()->user()->hasModulePermission('sales-invoice','edit'))<x-action-icon action="edit" label="Edit converted sales invoice" :href="route('invoices.edit',['module'=>'sales-invoice','record'=>$document->invoice_id])" />@endif
+                @endif
+            </div></td></tr>@empty<tr><td colspan="6"><div class="empty-state"><x-sld-icon name="file" /><strong>Your next sale starts here</strong><p>Create a document with items, quantities and prices. Add serials during conversion.</p></div></td></tr>@endforelse
+        </tbody></table></div><x-datatable-footer :paginator="$documents" />
+    </section>
+</x-layouts::app>

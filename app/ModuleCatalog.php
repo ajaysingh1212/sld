@@ -62,7 +62,7 @@ class ModuleCatalog
             return [];
         }
 
-        if ($module === 'activation') {
+        if (in_array($module, ['activation', 'special-stocks-out'], true)) {
             return ['view', 'create'];
         }
 
