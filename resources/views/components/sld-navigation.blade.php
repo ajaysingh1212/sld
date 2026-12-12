@@ -1,5 +1,5 @@
 @php
-    $currentModule = request()->route('module') ?? (request()->routeIs('credit-notes.*') || request()->is('workspace/credit-notes*') ? 'credit-notes' : (request()->routeIs('activations.*') ? 'activation' : ''));
+    $currentModule = request()->route('module') ?? (request()->routeIs('replacements.*') ? (request()->routeIs('replacements.inventory') ? 'replacement-items' : 'replacement') : null) ?? (request()->routeIs('credit-notes.*') || request()->is('workspace/credit-notes*') ? 'credit-notes' : (request()->routeIs('activations.*') ? 'activation' : ''));
     $icons = ['User management' => 'users', 'Activation' => 'shield', 'Parties' => 'users', 'Items' => 'box', 'Purchase' => 'cart', 'Sales' => 'chart', 'Inventory' => 'box', 'Banking & costing' => 'bank', 'GST reports' => 'file', 'Party reports' => 'users', 'Transaction reports' => 'chart'];
 @endphp
 <a href="{{ route('dashboard') }}" class="nav-dashboard {{ request()->routeIs('dashboard') ? 'selected' : '' }}"><x-sld-icon name="grid" /><span>Overview</span><span class="nav-shortcut">HOME</span></a>

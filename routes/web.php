@@ -12,6 +12,7 @@ use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseDocumentController;
 use App\Http\Controllers\PurchaseReturnController;
+use App\Http\Controllers\ReplacementController;
 use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\WorkspaceController;
 use App\Models\Activation;
@@ -84,6 +85,24 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('credit-notes/{record}', [CreditNoteController::class, 'show'])->whereNumber('record')->name('credit-notes.show');
     Route::get('workspace/credit-notes', [CreditNoteController::class, 'index']);
     Route::get('workspace/credit-notes/{record}', [CreditNoteController::class, 'show'])->whereNumber('record');
+
+    Route::prefix('replacements')->name('replacements.')->group(function (): void {
+        Route::get('/', [ReplacementController::class, 'index'])->name('index');
+        Route::get('/create', [ReplacementController::class, 'create'])->name('create');
+        Route::get('/lookup', [ReplacementController::class, 'lookup'])->name('lookup');
+        Route::get('/stock', [ReplacementController::class, 'stock'])->name('stock');
+        Route::post('/', [ReplacementController::class, 'store'])->name('store');
+        Route::get('/{replacement}', [ReplacementController::class, 'show'])->whereNumber('replacement')->name('show');
+        Route::get('/{replacement}/image', [ReplacementController::class, 'image'])->whereNumber('replacement')->name('image');
+        Route::match(['get', 'put', 'delete'], '/{replacement}/edit', fn () => abort(405))->whereNumber('replacement');
+        Route::match(['put', 'delete'], '/{replacement}', fn () => abort(405))->whereNumber('replacement');
+    });
+    Route::get('workspace/replacement-items', [ReplacementController::class, 'inventory'])->name('replacements.inventory');
+    Route::get('workspace/replacement', [ReplacementController::class, 'index']);
+    Route::get('workspace/replacement/create', [ReplacementController::class, 'create']);
+    Route::post('workspace/replacement', [ReplacementController::class, 'store']);
+    Route::get('workspace/replacement/{record}', [ReplacementController::class, 'entry'])->whereNumber('record');
+    Route::match(['get', 'put', 'delete'], 'workspace/replacement/{record}/{action?}', fn () => abort(405))->whereNumber('record');
 
     Route::prefix('sales-returns')->name('sales-returns.')->group(function (): void {
         Route::get('/', [SalesReturnController::class, 'index'])->name('index');

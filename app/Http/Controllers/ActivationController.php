@@ -58,7 +58,7 @@ class ActivationController extends Controller
     private function filtered(Request $request, string $search): Builder
     {
         $data = $request->validate([
-            'status' => ['nullable', Rule::in(['pending', 'active', 'rejected', 'expired', 'upcoming', 'expiring'])],
+            'status' => ['nullable', Rule::in(['pending', 'active', 'rejected', 'replaced', 'expired', 'upcoming', 'expiring'])],
             'role_id' => ['nullable', 'integer'], 'party_id' => ['nullable', 'integer'],
             'from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from'],
         ]);
@@ -76,7 +76,7 @@ class ActivationController extends Controller
         $query->when($data['from'] ?? null, fn ($query, $date) => $query->whereDate('activation_date', '>=', $date))
             ->when($data['to'] ?? null, fn ($query, $date) => $query->whereDate('activation_date', '<=', $date));
         $status = $data['status'] ?? null;
-        if (in_array($status, ['pending', 'active', 'rejected'], true)) {
+        if (in_array($status, ['pending', 'active', 'rejected', 'replaced'], true)) {
             $query->where('status', $status);
         } elseif ($status === 'expired') {
             $query->where('status', 'active')->whereDate('expires_on', '<', today());

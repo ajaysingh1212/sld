@@ -29,7 +29,7 @@ class SaveActivation
                 $before = null;
                 if ($existing) {
                     $activation = Activation::query()->lockForUpdate()->findOrFail($existing->id);
-                    if ($activation->revision !== (int) $data['revision'] || $activation->status === 'rejected') {
+                    if ($activation->revision !== (int) $data['revision'] || in_array($activation->status, ['rejected', 'replaced'], true)) {
                         throw ValidationException::withMessages(['revision' => 'This activation changed. Reload before editing.']);
                     }
                     $before = $activation->toArray();

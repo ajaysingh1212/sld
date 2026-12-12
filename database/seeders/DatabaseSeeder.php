@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
         }
         DB::transaction(function (): void {
             $this->call([
-                RoleSeeder::class, PermissionSeeder::class, ActivationSeeder::class, UserSeeder::class, UserGroupSeeder::class,
+                RoleSeeder::class, PermissionSeeder::class, ActivationSeeder::class, ReplacementSeeder::class, UserSeeder::class, UserGroupSeeder::class,
                 PartyTypeSeeder::class, PartySeeder::class, ItemTypeSeeder::class, ItemSeeder::class, BankingSeeder::class,
                 PurchaseSeeder::class, SmartPurchaseSeeder::class, PurchaseEstimateSeeder::class,
                 SalesSeeder::class, PurchaseReturnSeeder::class, PayoutSeeder::class, PaymentInSeeder::class,

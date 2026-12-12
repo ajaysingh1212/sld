@@ -25,7 +25,7 @@ class ActivationPolicy
 
     public function update(User $user, Activation $activation): bool
     {
-        return $user->isAdministrator() && $activation->status !== 'rejected';
+        return $user->isAdministrator() && ! in_array($activation->status, ['rejected', 'replaced'], true);
     }
 
     public function review(User $user, Activation $activation): bool

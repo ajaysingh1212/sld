@@ -81,6 +81,12 @@ class Invoice extends Model
         return $this->hasMany(InvoiceLine::class)->where('quantity', '>', 0);
     }
 
+    /** @return HasMany<Replacement, $this> */
+    public function replacements(): HasMany
+    {
+        return $this->hasMany(Replacement::class);
+    }
+
     /** @return HasMany<InvoicePayment, $this> */
     public function payments(): HasMany
     {

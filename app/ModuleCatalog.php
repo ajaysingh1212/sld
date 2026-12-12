@@ -14,7 +14,7 @@ class ModuleCatalog
             'Items' => ['item-types' => 'Item types', 'items' => 'Items'],
             'Purchase' => ['purchase' => 'Purchase', 'smart-purchase' => 'Smart purchase', 'purchase-estimate' => 'Purchase estimate', 'purchase-return' => 'Purchase return', 'payout' => 'Payout'],
             'Sales' => ['sales-invoice' => 'Sales invoice', 'sales-return' => 'Sales return', 'credit-notes' => 'Credit notes', 'replacement' => 'Replacement', 'payment-in' => 'Payment in', 'estimate-quotation' => 'Estimate / quotation', 'delivery-challan' => 'Delivery challan', 'special-stocks-out' => 'Special stocks out'],
-            'Inventory' => ['current-stocks' => 'Current stocks', 'stocks-history' => 'Stocks history', 'party-stocks-check' => 'Party stocks check'],
+            'Inventory' => ['current-stocks' => 'Current stocks', 'stocks-history' => 'Stocks history', 'party-stocks-check' => 'Party stocks check', 'replacement-items' => 'Replacement items'],
             'Banking & costing' => ['bank-accounts' => 'Bank accounts', 'cheque-book' => 'Cheque book', 'bank-transactions' => 'Bank transactions', 'bank-report' => 'Bank report', 'cost-centers' => 'Cost centers', 'sub-cost-centers' => 'Sub cost centers'],
             'GST reports' => ['gst-1-sales' => 'GST-1 Sales', 'gst-2-purchase' => 'GST-2 Purchase', 'gst-3-summary' => 'GST-3 Summary'],
             'Party reports' => ['party-statement' => 'Party statement', 'party-profit-loss' => 'Party wise profit and loss', 'all-parties' => 'All parties', 'party-report-item' => 'Party report by item', 'sale-purchase-party' => 'Sale / purchase by party'],
@@ -47,7 +47,7 @@ class ModuleCatalog
     /** @return array<string, int> */
     public static function stockDirections(): array
     {
-        return ['sales-return-out' => -1, 'activation-out' => -1, 'stock-adjustment-in' => 1, 'sales-stock-out' => -1, 'stock-adjustment-out' => -1, 'stock-transfer-in' => 1, 'opening-stock' => 1, 'purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
+        return ['replacement' => -1, 'replacement-return-out' => -1, 'replacement-transfer-in' => 1, 'replacement-received' => 1, 'sales-return-out' => -1, 'activation-out' => -1, 'stock-adjustment-in' => 1, 'sales-stock-out' => -1, 'stock-adjustment-out' => -1, 'stock-transfer-in' => 1, 'opening-stock' => 1, 'purchase' => 1, 'smart-purchase' => 1, 'sales-return' => 1, 'purchase-return' => -1, 'sales-invoice' => -1, 'special-stocks-out' => -1];
     }
 
     public static function isDocument(string $module): bool
