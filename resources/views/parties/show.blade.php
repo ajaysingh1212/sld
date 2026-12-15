@@ -9,5 +9,8 @@
     @endforeach
     @if($party->type === 'party')<section class="card form-card"><h2>Login access</h2><dl class="detail-grid"><div><dt>Role</dt><dd>{{ $party->user?->role?->name ?? '—' }}</dd></div><div><dt>Login email / ID</dt><dd>{{ $party->user?->email ?? '—' }}</dd></div><div><dt>Password</dt><dd>Stored securely · never displayed</dd></div></dl></section>@endif
     @if($party->notes)<section class="card form-card"><h2>Notes</h2><p class="party-notes">{{ $party->notes }}</p></section>@endif
+    @if($party->contacts)
+        <section class="card form-card"><div class="section-heading"><h2>Additional contacts</h2></div><div class="table-wrap"><table><thead><tr><th>ROLE</th><th>NAME</th><th>NUMBER</th></tr></thead><tbody>@foreach($party->contacts as $contact)<tr><td>{{ $contact['role'] }}</td><td>{{ $contact['name'] }}</td><td>{{ $contact['phone'] }}</td></tr>@endforeach</tbody></table></div></section>
+    @endif
     <x-party-ledger :party="$party" :financial="$financial" :invoices="$invoices" />
 </x-layouts::app>

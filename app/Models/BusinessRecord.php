@@ -42,7 +42,7 @@ class BusinessRecord extends Model
 
     protected function casts(): array
     {
-        return ['record_date' => 'date', 'quantity' => 'integer', 'rate_paise' => 'integer', 'total_paise' => 'integer'];
+        return ['contacts' => 'array', 'record_date' => 'date', 'quantity' => 'integer', 'rate_paise' => 'integer', 'total_paise' => 'integer'];
     }
 
     /** @param Builder<BusinessRecord> $query

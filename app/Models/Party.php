@@ -48,7 +48,7 @@ class Party extends Model
 
     protected function casts(): array
     {
-        return ['opening_balance_paise' => 'integer', 'credit_limit_paise' => 'integer', 'credit_days' => 'integer', 'opening_balance_date' => 'date'];
+        return ['contacts' => 'array', 'opening_balance_paise' => 'integer', 'credit_limit_paise' => 'integer', 'credit_days' => 'integer', 'opening_balance_date' => 'date'];
     }
 
     /** @param Builder<Party> $query

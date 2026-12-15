@@ -216,7 +216,10 @@ class WorkspaceController extends Controller
     private function saveRecord(Request $request, string $module, ?int $id = null): void
     {
         $document = ModuleCatalog::isDocument($module);
-        $data = $request->validate([
+        if ($module === 'party-groups') {
+            $request->merge(['contacts' => $request->input('contacts', [])]);
+        }
+        $rules = [
             'name' => ['required', 'string', 'max:180'],
             'reference' => ['nullable', 'string', 'max:100'],
             'record_date' => ['required', 'date'],
@@ -235,7 +238,17 @@ class WorkspaceController extends Controller
             'stock_units.*.rto_serial_number' => ['nullable', 'string', 'max:100'],
             'stock_unit_ids' => ['nullable', 'array', 'max:500'],
             'stock_unit_ids.*' => ['integer', 'distinct'],
-        ]);
+        ];
+        if ($module === 'party-groups') {
+            $rules += [
+                'contacts' => ['present', 'array', 'list'],
+                'contacts.*' => ['required', 'array:role,name,phone'],
+                'contacts.*.role' => ['required', 'string', 'max:180'],
+                'contacts.*.name' => ['required', 'string', 'max:180'],
+                'contacts.*.phone' => ['required', 'string', 'regex:/^[+0-9()\s-]{7,20}$/'],
+            ];
+        }
+        $data = $request->validate($rules);
         DB::transaction(function () use ($request, $module, $id, $data): void {
             $entry = $id ? $this->findRecord($request, $module, $id, true) : new BusinessRecord;
             if ($entry->exists && $entry->salesReturn()->exists()) {
@@ -286,7 +299,11 @@ class WorkspaceController extends Controller
                 'party_id' => $data['party_id'] ?? null, 'item_id' => $itemId,
                 'quantity' => $quantity, 'rate_paise' => $rate, 'tax_basis_points' => $tax,
                 'total_paise' => $subtotal + (int) round($subtotal * $tax / 10000),
-            ])->save();
+            ]);
+            if ($module === 'party-groups') {
+                $entry->contacts = $data['contacts'];
+            }
+            $entry->save();
             if ($itemId && isset(ModuleCatalog::stockDirections()[$module])) {
                 $profile = Item::query()->where('business_record_id', $itemId)->first();
                 if ($profile) {

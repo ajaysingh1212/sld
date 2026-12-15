@@ -18,6 +18,7 @@ class SavePartyRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
+            'contacts' => $this->input('contacts', []),
             'email' => strtolower(trim((string) $this->input('email', ''))),
             'gstin' => strtoupper(trim((string) $this->input('gstin', ''))),
             'pan' => strtoupper(trim((string) $this->input('pan', ''))),
@@ -38,6 +39,11 @@ class SavePartyRequest extends FormRequest
             'party_group_id' => ['nullable', 'integer', Rule::exists('business_records', 'id')->where('module', 'party-groups')->whereNull('deleted_at')],
             'user_group_id' => ['nullable', 'integer', Rule::exists('user_groups', 'id')],
             'contact_person' => ['nullable', 'string', 'max:180'],
+            'contacts' => ['present', 'array', 'list'],
+            'contacts.*' => ['required', 'array:role,name,phone'],
+            'contacts.*.role' => ['required', 'string', 'max:180'],
+            'contacts.*.name' => ['required', 'string', 'max:180'],
+            'contacts.*.phone' => ['required', 'string', 'regex:/^[+0-9()\s-]{7,20}$/'],
             'phone' => ['nullable', 'string', 'regex:/^[+0-9()\s-]{7,20}$/'],
             'alternate_phone' => ['nullable', 'string', 'regex:/^[+0-9()\s-]{7,20}$/'],
             'contact_email' => ['nullable', 'email', 'max:255'],

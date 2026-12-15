@@ -3,7 +3,7 @@ import { createSalesReturnEditor } from './sales-return-form.js';
 import { createActivationWizard } from './activation-form.js';
 import { installSearchableSelects } from './searchable-select.js';
 import { createPermissionMatrix } from './permissions.js';
-import { createPartyWizard } from './party-form.js';
+import { createContactsEditor, createPartyWizard } from './party-form.js';
 import { createItemWizard, createStockEntry } from './item-form.js';
 import { createInvoiceEditor, createPaymentEditor, createPurchaseReturnEditor } from './invoice-form.js';
 
@@ -30,6 +30,7 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('replacementWizard', createReplacementWizard);
     window.Alpine.data('salesReturnEditor', createSalesReturnEditor);
     window.Alpine.data('activationWizard', createActivationWizard);
+    window.Alpine.data('contactsEditor', createContactsEditor);
     window.Alpine.data('partyWizard', createPartyWizard);
     window.Alpine.data('itemWizard', createItemWizard);
     window.Alpine.data('invoiceEditor', createInvoiceEditor);

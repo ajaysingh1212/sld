@@ -1,7 +1,7 @@
 <x-layouts::app :title="$title">
     @php
         $errorStep = 1;
-        foreach ([1 => ['type', 'name', 'reference', 'party_group_id', 'user_group_id', 'contact_person', 'phone', 'alternate_phone', 'contact_email', 'business_type', 'role_id'], 2 => ['address_line_1', 'address_line_2', 'state', 'district', 'city', 'pincode', 'shipping_address', 'gst_registration', 'gstin', 'pan'], 3 => ['bank_name', 'account_holder', 'account_number', 'ifsc', 'bank_branch', 'opening_balance', 'opening_balance_type', 'opening_balance_date', 'credit_limit', 'credit_days', 'notes'], 4 => ['email', 'password', 'password_confirmation']] as $number => $fields) {
+        foreach ([1 => ['type', 'name', 'reference', 'party_group_id', 'user_group_id', 'contact_person', 'contacts', 'contacts.*', 'phone', 'alternate_phone', 'contact_email', 'business_type', 'role_id'], 2 => ['address_line_1', 'address_line_2', 'state', 'district', 'city', 'pincode', 'shipping_address', 'gst_registration', 'gstin', 'pan'], 3 => ['bank_name', 'account_holder', 'account_number', 'ifsc', 'bank_branch', 'opening_balance', 'opening_balance_type', 'opening_balance_date', 'credit_limit', 'credit_days', 'notes'], 4 => ['email', 'password', 'password_confirmation']] as $number => $fields) {
             if ($errors->hasAny($fields)) {
                 $errorStep = $number;
                 break;
@@ -10,7 +10,7 @@
     @endphp
     <div class="page-heading"><div><div class="eyebrow">RELATIONSHIPS / PARTIES</div><h1>{{ $title }}<span class="heading-dot">.</span></h1><p class="muted">Every detail, one connected relationship.</p></div><a class="button secondary" href="{{ route('workspace.index', 'parties') }}">Back to parties</a></div>
     <form method="POST" class="party-wizard" action="{{ $party->exists ? route('parties.update', $party->business_record_id) : route('parties.store') }}"
-        x-data="partyWizard({{ Js::from(['initialStep' => $errorStep, 'type' => old('type', $party->type), 'role' => (string) old('role_id', $party->user?->role_id ?? ''), 'district' => old('district', $party->district ?? ''), 'city' => old('city', $party->city ?? ''), 'cities' => $cities, 'endpoint' => route('parties.locations')]) }})"
+        x-data="partyWizard({{ Js::from(['initialStep' => $errorStep, 'type' => old('type', $party->type), 'role' => (string) old('role_id', $party->user?->role_id ?? ''), 'contacts' => old('contacts', $party->contacts ?? []), 'contactErrors' => $errors->getMessages(), 'district' => old('district', $party->district ?? ''), 'city' => old('city', $party->city ?? ''), 'cities' => $cities, 'endpoint' => route('parties.locations')]) }})"
         novalidate @submit="submit($event)">
         @csrf @if($party->exists) @method('PUT') @endif
         <aside class="card party-steps">
@@ -41,6 +41,7 @@
                     <label class="form-field"><span>Business type</span><select name="business_type"><option value="">Select business type</option>@foreach(['individual' => 'Individual', 'proprietorship' => 'Proprietorship', 'partnership' => 'Partnership', 'company' => 'Company', 'other' => 'Other'] as $value => $label)<option value="{{ $value }}" @selected(old('business_type', $party->business_type) === $value)>{{ $label }}</option>@endforeach</select></label>
                     <label class="form-field"><span>Data visibility</span><select name="user_group_id"><option value="">Private · creator and administrators</option>@foreach($sharingGroups as $group)<option value="{{ $group->id }}" @selected(old('user_group_id', $party->record?->user_group_id) == $group->id)>{{ $group->name }}</option>@endforeach</select><small>Sharing controls who can access this record.</small></label>
                 </div>
+                <x-additional-contacts />
             </section>
             <section class="card form-card party-step-panel" data-step="2" x-show="step === 2">
                 <div class="section-heading"><span class="section-number">02</span><div><h2>A place for every connection</h2><p class="muted">Bihar addresses, shipping information and tax details.</p></div></div>

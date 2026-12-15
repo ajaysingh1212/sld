@@ -1,5 +1,22 @@
+export function createContactsEditor(config = {}) {
+    return {
+        contacts: (Array.isArray(config.contacts) ? config.contacts : []).map((contact, index) => ({
+            key: index, role: contact?.role || '', name: contact?.name || '', phone: contact?.phone || '',
+            errors: Object.fromEntries(['role', 'name', 'phone'].map(field => [field, config.contactErrors?.[`contacts.${index}.${field}`]?.[0] || ''])),
+        })),
+        nextContactKey: Array.isArray(config.contacts) ? config.contacts.length : 0,
+        addContact() {
+            this.contacts.push({ key: this.nextContactKey++, role: '', name: '', phone: '', errors: {} });
+        },
+        removeContact(key) {
+            this.contacts = this.contacts.filter(contact => contact.key !== key);
+        },
+    };
+}
+
 export function createPartyWizard(config) {
     return {
+        ...createContactsEditor(config),
         step: config.initialStep || 1, type: config.type || 'buyer', role: config.role || '',
         district: config.district || '', city: config.city || '', cities: config.cities || [],
         citySearch: '', loading: false, locationError: false, gstRegistration: 'unregistered', openingBalance: 0,

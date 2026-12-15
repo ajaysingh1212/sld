@@ -203,3 +203,61 @@ test('party pages render forms profiles and grouped directory', function () {
     $this->get(route('workspace.index', 'parties'))->assertOk()->assertSee('Ungrouped');
     $this->get(route('parties.show', $party->business_record_id))->assertOk()->assertSee('Address &amp; tax', false)->assertDontSee('Login access');
 });
+
+test('additional contacts are saved displayed and available for editing', function (string $type) {
+    $contacts = [
+        ['role' => 'Manager', 'name' => 'Amit Kumar', 'phone' => '+91 9876543210'],
+        ['role' => 'Accountant', 'name' => 'Neha Singh', 'phone' => '09876543210'],
+    ];
+    $data = array_replace($this->buyerData, ['type' => $type, 'contacts' => $contacts]);
+    if ($type === 'party') {
+        $data += ['role_id' => Role::factory()->create()->id, 'email' => 'contacts@example.test', 'password' => 'password', 'password_confirmation' => 'password'];
+    }
+
+    $this->actingAs($this->admin)->post(route('parties.store'), $data)->assertSessionHasNoErrors();
+
+    $party = Party::query()->sole();
+    expect($party->contacts)->toBe($contacts);
+    $this->get(route('parties.show', $party->business_record_id))->assertOk()->assertSee('Additional contacts')
+        ->assertSee('Manager')->assertSee('Amit Kumar')->assertSee('+91 9876543210')
+        ->assertSee('Accountant')->assertSee('Neha Singh')->assertSee('09876543210');
+    $this->get(route('parties.edit', $party->business_record_id))->assertOk()
+        ->assertViewHas('party', fn (Party $party): bool => $party->contacts === $contacts)->assertSee('Add contact');
+})->with(['buyer', 'party']);
+
+test('editing contacts replaces removed entries and permits removing every contact', function () {
+    $party = Party::factory()->create(['contacts' => [
+        ['role' => 'Manager', 'name' => 'Old Contact', 'phone' => '9876543210'],
+        ['role' => 'Accountant', 'name' => 'Removed Contact', 'phone' => '9876543211'],
+    ]]);
+    $contacts = [['role' => 'Owner', 'name' => 'Updated Contact', 'phone' => '09876543212']];
+
+    $this->actingAs($this->admin)->put(route('parties.update', $party->business_record_id), $this->buyerData + ['contacts' => $contacts])->assertSessionHasNoErrors();
+    expect($party->fresh()->contacts)->toBe($contacts);
+    $this->get(route('parties.show', $party->business_record_id))->assertOk()->assertSee('Updated Contact')->assertDontSee('Removed Contact');
+
+    $this->put(route('parties.update', $party->business_record_id), $this->buyerData)->assertSessionHasNoErrors();
+    expect($party->fresh()->contacts)->toBe([]);
+    $this->get(route('parties.show', $party->business_record_id))->assertOk()->assertDontSee('Additional contacts');
+});
+
+test('incomplete contacts and invalid numbers prevent saving and retain entered rows', function () {
+    $contacts = [
+        ['role' => 'Manager', 'name' => 'Valid Contact', 'phone' => '9876543210'],
+        ['role' => '', 'name' => '', 'phone' => 'invalid'],
+    ];
+    $this->actingAs($this->admin)->from(route('parties.create'))->post(route('parties.store'), $this->buyerData + ['contacts' => $contacts])
+        ->assertSessionHasErrors(['contacts.1.role', 'contacts.1.name', 'contacts.1.phone'])
+        ->assertSessionHasInput('contacts', $contacts);
+    $this->get(route('parties.create'))->assertOk()->assertSee('Valid Contact');
+    $this->assertDatabaseCount('parties', 0);
+});
+
+test('malformed contacts cannot be saved', function (mixed $contacts, string $error) {
+    $this->actingAs($this->admin)->post(route('parties.store'), $this->buyerData + ['contacts' => $contacts])->assertSessionHasErrors($error);
+    $this->assertDatabaseCount('parties', 0);
+})->with([
+    'not an array' => ['invalid', 'contacts'],
+    'not a contact' => [['invalid'], 'contacts.0'],
+    'unexpected fields' => [[['role' => 'Manager', 'name' => 'Amit', 'phone' => '9876543210', 'user_id' => 1]], 'contacts.0'],
+]);

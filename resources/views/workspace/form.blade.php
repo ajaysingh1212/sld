@@ -12,6 +12,11 @@
         @endif
         <section class="card form-card"><div class="section-heading"><span class="section-number">{{ $document ? '03' : '02' }}</span><div><h2>Sharing & notes</h2><p class="muted">Choose who can see this record. Module permissions still apply.</p></div></div><div class="form-grid"><label class="form-field"><span>Data visibility</span><select name="user_group_id"><option value="">Private · creator, admin & super admin</option>@foreach($groups as $group)<option value="{{ $group->id }}" @selected(old('user_group_id', $record->exists ? $record->user_group_id : ($groups->count() === 1 ? $groups->first()->id : null)) == $group->id)>{{ $group->name }} · group members</option>@endforeach</select><small>For shared transactions, choose a party and item shared with the same group.</small></label><label class="form-field"><span>Notes</span><textarea name="notes" rows="3" maxlength="5000" placeholder="Additional details...">{{ old('notes', $record->notes) }}</textarea></label></div></section>
         @if(isset(\App\ModuleCatalog::stockDirections()[$module]))<x-stock-entry :items="$items" :module="$module" :record="$record" />@endif
+        @if($module === 'party-groups')
+            <section class="card form-card" x-data="contactsEditor({{ Js::from(['contacts' => old('contacts', $record->contacts ?? []), 'contactErrors' => $errors->getMessages()]) }})">
+                <x-additional-contacts />
+            </section>
+        @endif
         <div class="form-footer"><span><x-sld-icon name="shield" /> Creator and change history are recorded automatically</span><x-action-icon :action="$record->exists ? 'save' : 'create'" :label="$record->exists ? 'Save changes' : 'Create record'" type="submit" class="page-create-action" /></div>
     </form>
 </x-layouts::app>
