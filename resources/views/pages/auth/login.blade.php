@@ -341,7 +341,7 @@
             </div>
             <div>
                 <div class="sld-brand-name">{{ config('app.name') }}</div>
-                <div class="sld-brand-sub">SLD · Control Panel</div>
+                <div class="sld-brand-sub">SLD · Control Panels</div>
             </div>
         </div>
 
