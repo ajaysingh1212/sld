@@ -25,6 +25,7 @@ Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+    Route::get('dashboard/territory', [WorkspaceController::class, 'territory'])->name('dashboard.territory');
 
     Route::get('workspace/activation-report', [ActivationController::class, 'report'])->defaults('module', 'activation-report')->name('activations.report');
     Route::get('workspace/activation-report/export', [ActivationController::class, 'export'])->defaults('module', 'activation-report')->name('activations.export');

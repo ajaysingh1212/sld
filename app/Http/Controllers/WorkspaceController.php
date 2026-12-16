@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Inventory\RecordStockMovement;
+use App\BiharTerritories;
+use App\DashboardAnalytics;
 use App\DataTable;
 use App\Models\Activity;
 use App\Models\BusinessRecord;
@@ -12,7 +14,9 @@ use App\Models\Item;
 use App\Models\Party;
 use App\Models\UserGroup;
 use App\ModuleCatalog;
+use App\PartyTerritoryAnalytics;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -23,30 +27,20 @@ use Illuminate\View\View;
 
 class WorkspaceController extends Controller
 {
-    public function dashboard(Request $request): View
+    public function dashboard(Request $request, DashboardAnalytics $analytics, PartyTerritoryAnalytics $territories): View|JsonResponse
     {
-        $user = $request->user();
-        $allowed = array_keys(array_filter(ModuleCatalog::all(), fn (string $label, string $module): bool => $user->hasModulePermission($module, 'view'), ARRAY_FILTER_USE_BOTH));
-        $query = BusinessRecord::query()->visibleTo($user)->whereIn('module', $allowed);
-        $posted = (clone $query)->where('status', 'posted');
-        $sales = (clone $posted)->where('module', 'sales-invoice')->sum('total_paise');
-        $purchases = (clone $posted)->whereIn('module', ['purchase', 'smart-purchase'])->sum('total_paise');
-        $recent = (clone $query)->with(['creator', 'group'])->latest()->limit(7)->get();
-        $trend = [];
-        for ($offset = 6; $offset >= 0; $offset--) {
-            $day = today()->subDays($offset);
-            $trend[] = [
-                'day' => $day->format('D'),
-                'sales' => (clone $posted)->where('module', 'sales-invoice')->whereDate('record_date', $day)->sum('total_paise') / 100,
-                'purchase' => (clone $posted)->whereIn('module', ['purchase', 'smart-purchase'])->whereDate('record_date', $day)->sum('total_paise') / 100,
-            ];
+        $data = $analytics->data($request->user(), $analytics->filters($request));
+        $data['territories'] = $territories->map($request->user(), $data['filters']);
+        if ($request->expectsJson()) {
+            return response()->json($data);
         }
 
-        return view('dashboard', compact('sales', 'purchases', 'recent', 'trend') + [
-            'parties' => (clone $query)->where('module', 'parties')->count(),
-            'items' => (clone $query)->where('module', 'items')->count(),
-            'drafts' => (clone $query)->where('status', 'draft')->whereIn('module', array_keys(ModuleCatalog::stockDirections()))->count(),
-        ]);
+        return view('dashboard', ['dashboard' => $data, 'options' => $analytics->options($request->user()), 'biharMap' => BiharTerritories::map()]);
+    }
+
+    public function territory(Request $request, DashboardAnalytics $analytics, PartyTerritoryAnalytics $territories): JsonResponse
+    {
+        return response()->json($territories->data($request->user(), $territories->filters($request, $analytics)));
     }
 
     public function index(Request $request, string $module): View|RedirectResponse

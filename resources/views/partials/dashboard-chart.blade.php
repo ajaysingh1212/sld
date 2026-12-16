@@ -1,0 +1,22 @@
+<div class="dash-chart-heading">
+    <div><div class="eyebrow">PERFORMANCE EXPLORER</div><h2 x-text="selectedCard.label"></h2><p class="muted"><span x-text="data.interval"></span> activity · <span x-text="periods[data.filters.period]"></span><span x-show="data.filters.from"> · <span x-text="data.filters.from"></span> — <span x-text="data.filters.to"></span></span></p></div>
+    <label class="dash-metric-select">Explore metric<select data-searchable="{{ ($nativeSelects ?? false) ? 'false' : 'true' }}" aria-label="Explore metric" x-model="filters.metric" @change="refresh()">@foreach(($territoryFilters ?? false) ? \App\PartyTerritoryAnalytics::METRICS : \App\DashboardAnalytics::METRICS as $key => $metric)<option value="{{ $key }}">{{ $metric[0] }}</option>@endforeach</select></label>
+</div>
+<div class="dash-chart-toolbar"><div class="dash-chart-tabs" role="tablist" aria-label="Visualization type"><template x-for="(label, key) in charts" :key="key"><button type="button" role="tab" :aria-selected="chart === key" :class="{ 'is-active': chart === key }" @click="chart = key" x-text="label"></button></template></div><span class="dash-result-count"><i></i><span x-text="format(data.total, false)"></span> matching records</span></div>
+<div role="status" aria-live="polite" class="dash-loading" x-show="loading" x-cloak>Updating your insights…</div>
+<div role="alert" class="alert error" x-show="error" x-cloak x-text="error"></div>
+<div class="dash-chart-content" :class="{ 'is-loading': loading }" :aria-busy="loading">
+    <template x-if="chart !== 'list'">
+        <div>
+            <div class="dash-visual" x-show="data.series.length" x-html="plot()"></div>
+            <div class="dash-no-data" x-show="!data.series.length"><span>◌</span><strong>No matching activity yet</strong><p>Try another date range or adjust your filters to explore your records.</p></div>
+            <div class="dash-chart-key" x-show="chart === 'pie'"><template x-for="(row, index) in data.distribution" :key="row.label"><span><i :style="{ background: colors[index % colors.length] }"></i><span x-text="row.label"></span><strong x-text="format(row.value)"></strong></span></template></div>
+            <p class="dash-chart-note" x-show="chart === 'candle'" x-text="data.money ? 'Candles show first, highest, lowest and last record amounts within each period, ordered by record date and entry ID. Hover for OHLC values.' : 'Activity candles show the cumulative count within each period: open / low = 0, close / high = total records. These are activity counts, not market prices.'"></p>
+            <p class="dash-chart-note" x-show="chart !== 'candle'">Hover over chart marks for details. Values reflect your access permissions and applied filters.<span x-show="data.metric === 'dues' && chart === 'pie'"> Credit slices show absolute values; the list and timeline retain signed balances.</span></p>
+        </div>
+    </template>
+    <div x-show="chart === 'list'" x-cloak>
+        <div class="table-wrap"><table><thead><tr><th>RECORD</th><th>DATE</th><th>PARTY</th><th>ITEM</th><th>STATUS</th><th class="text-right" x-text="data.money ? 'AMOUNT' : 'COUNT'"></th></tr></thead><tbody><template x-for="row in data.rows" :key="row.id ?? row.url"><tr><td><a class="record-name" x-show="row.url" :href="row.url" x-text="row.name"></a><strong x-show="!row.url" x-text="row.name"></strong><small class="table-subtext" x-text="row.reference || '—'"></small><small class="table-subtext" x-show="row.cost !== null && row.cost !== undefined" x-text="'Unit cost: ' + format(row.cost, true)"></small></td><td x-text="row.date"></td><td x-text="row.party || '—'"></td><td x-text="row.item || '—'"></td><td><span class="status" :class="row.status.toLowerCase()" x-text="row.status"></span></td><td class="amount" x-text="format(row.value)"></td></tr></template><tr x-show="!data.rows.length"><td colspan="6"><div class="empty-state compact"><strong>No matching records</strong><p>Adjust your filters to see more activity.</p></div></td></tr></tbody></table></div>
+        <div class="dash-pagination"><span>Page <b x-text="data.page"></b> of <b x-text="data.lastPage"></b> · <span x-text="data.total"></span> records</span><div><button type="button" class="dash-button dash-secondary" @click="refresh(data.page - 1)" :disabled="loading || data.page <= 1">Previous</button><button type="button" class="dash-button dash-secondary" @click="refresh(data.page + 1)" :disabled="loading || data.page >= data.lastPage">Next</button></div></div>
+    </div>
+</div>

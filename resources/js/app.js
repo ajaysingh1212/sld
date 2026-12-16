@@ -1,4 +1,6 @@
 import { createReplacementWizard } from './replacement-form.js';
+import { createDashboardExplorer } from './dashboard.js';
+import { createTerritoryExplorer } from './territory-dashboard.js';
 import { createSalesReturnEditor } from './sales-return-form.js';
 import { createActivationWizard } from './activation-form.js';
 import { installSearchableSelects } from './searchable-select.js';
@@ -27,6 +29,8 @@ function applyTypography({ fontSize, fontFamily }) {
 document.addEventListener('panel-typography-changed', event => applyTypography(event.detail));
 
 document.addEventListener('alpine:init', () => {
+    window.Alpine.data('dashboardExplorer', createDashboardExplorer);
+    window.Alpine.data('territoryExplorer', createTerritoryExplorer);
     window.Alpine.data('replacementWizard', createReplacementWizard);
     window.Alpine.data('salesReturnEditor', createSalesReturnEditor);
     window.Alpine.data('activationWizard', createActivationWizard);
